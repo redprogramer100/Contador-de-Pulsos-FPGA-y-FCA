@@ -26,6 +26,7 @@ public class LayerDependencyTests
     [Theory]
     [InlineData("Microsoft.EntityFrameworkCore")]
     [InlineData("MailKit")]
+    [InlineData("System.IO.Ports")]
     [InlineData("PresentationFramework")]
     [InlineData("ElectronicaLab.Infrastructure")]
     [InlineData("ElectronicaLab.Desktop")]

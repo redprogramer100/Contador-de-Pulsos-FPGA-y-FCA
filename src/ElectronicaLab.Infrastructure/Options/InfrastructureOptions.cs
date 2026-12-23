@@ -43,3 +43,31 @@ public sealed class Fca3100Options
     [Range(10, 60_000)]
     public int TestGateMilliseconds { get; set; } = 1000;
 }
+
+/// <summary>
+/// Sección <c>Fpga</c>: contador FPGA IBMETRO por puerto serie (ADR 0012). A propósito <b>no</b> hay ninguna opción de
+/// puertos: la lista de puertos prohibidos (<c>ForbiddenSerialPorts</c>, COM11 = CNC del laboratorio) es fija en el código.
+/// </summary>
+public sealed class FpgaOptions
+{
+    /// <summary>Nombre de la sección.</summary>
+    public const string SectionName = "Fpga";
+
+    /// <summary>
+    /// <c>true</c> = usar el simulador del contador en lugar del puerto serie (desarrollo sin placa; la UI lo rotula
+    /// «MODO SIMULACIÓN»). Por defecto <c>false</c>: siempre el puerto real.
+    /// </summary>
+    public bool Simulate { get; set; }
+
+    /// <summary>Tiempo máximo de espera de cada respuesta [ms] (el contador responde en 50–70 ms).</summary>
+    [Range(200, 60_000)]
+    public int TimeoutMilliseconds { get; set; } = 2000;
+
+    /// <summary>Intentos de conexión ante fallos de comunicación (espera creciente 0,5 s, 1 s, 2 s…).</summary>
+    [Range(1, 10)]
+    public int ConnectAttempts { get; set; } = 3;
+
+    /// <summary>Margen sobre T para esperar el <c>!FIN</c> antes de recuperarlo con <c>FINAL?</c> o dar la fila por fallida [ms].</summary>
+    [Range(500, 600_000)]
+    public int GateEndMarginMilliseconds { get; set; } = 3000;
+}

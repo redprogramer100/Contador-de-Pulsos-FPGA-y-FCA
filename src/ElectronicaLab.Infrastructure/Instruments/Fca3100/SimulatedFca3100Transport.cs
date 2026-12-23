@@ -211,12 +211,22 @@ public sealed class SimulatedFca3100Transport : IScpiTransport
 public sealed class SimulatedFca3100TransportFactory : IScpiTransportFactory
 {
     private readonly TimeProvider _timeProvider;
+    private readonly SimulatedFlowSignal? _signal;
 
     /// <summary>Crea la fábrica.</summary>
     /// <param name="timeProvider">Reloj.</param>
     public SimulatedFca3100TransportFactory(TimeProvider timeProvider)
+        : this(timeProvider, null)
+    {
+    }
+
+    /// <summary>Crea la fábrica con una señal compartida con el simulador del contador FPGA («Ambos» simulado).</summary>
+    /// <param name="timeProvider">Reloj.</param>
+    /// <param name="signal">Frecuencias del patrón (A) y del IBP (B), o <c>null</c> para 250 Hz y 252 Hz.</param>
+    public SimulatedFca3100TransportFactory(TimeProvider timeProvider, SimulatedFlowSignal? signal)
     {
         _timeProvider = timeProvider;
+        _signal = signal;
     }
 
     /// <inheritdoc />
@@ -244,6 +254,12 @@ public sealed class SimulatedFca3100TransportFactory : IScpiTransportFactory
         }
 
         LastOpened = new SimulatedFca3100Transport(resourceName, _timeProvider) { Timeout = timeout };
+        if (_signal is not null)
+        {
+            LastOpened.FrequencyAHz = _signal.ReferenceHz;
+            LastOpened.FrequencyBHz = _signal.UnderTestHz;
+        }
+
         return LastOpened;
     }
 }

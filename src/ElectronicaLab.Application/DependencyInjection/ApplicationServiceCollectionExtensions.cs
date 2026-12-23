@@ -43,6 +43,10 @@ public static class ApplicationServiceCollectionExtensions
 
         // Asistente de calibración por pasos: adquisición de filas con el FCA3100 y motor de cálculo (ADR 0009).
         services.AddSingleton<IRowAcquirer, Fca3100RowAcquirer>();
+
+        // Dos contadores (ADR 0012): orquestador de una fila con uno o varios IPulseCounter. Los adaptadores
+        // (Fca3100PulseCounter, FpgaPulseCounter) los registra Infrastructure junto a su cliente.
+        services.AddSingleton<IMultiCounterRowAcquirer, MultiCounterRowAcquirer>();
         services.AddSingleton<ICalibrationCalculator, CalibrationCalculator>();
         services.AddSingleton<ICalibrationPointAudit, CalibrationPointAudit>();
 

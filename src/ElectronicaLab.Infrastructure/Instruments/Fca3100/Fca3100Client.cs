@@ -1,6 +1,7 @@
 using System.Globalization;
 using ElectronicaLab.Application.Auditing;
 using ElectronicaLab.Application.Instruments;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Session;
 using ElectronicaLab.Domain.Auditing;
 using ElectronicaLab.Infrastructure.Instruments.Visa;
@@ -14,8 +15,11 @@ namespace ElectronicaLab.Infrastructure.Instruments.Fca3100;
 /// Cliente SCPI del FCA3100 sobre <see cref="IScpiTransport"/>. Una sola operación a la vez (semáforo); las llamadas
 /// VISA, que bloquean, se ejecutan fuera del hilo de UI. Ante un fallo de comunicación cierra la sesión y pasa a
 /// <see cref="InstrumentConnectionState.Error"/> (nunca deja un estado "armado" falso); reconectar = volver a conectar.
+/// También implementa <see cref="IFca3100GateControl"/> (ADR 0012): la apertura partida en preparar (lo lento) y abrir
+/// con un solo <c>TOT:GATE ON</c>, para arrancar a la vez que el contador FPGA. <see cref="OpenGateAsync"/> envía
+/// exactamente los mismos comandos que las dos fases seguidas.
 /// </summary>
-public sealed partial class Fca3100Client : IFca3100Client
+public sealed partial class Fca3100Client : IFca3100Client, IFca3100GateControl
 {
     private const int MaxErrorQueueReads = 32;
     private const int MaxLoggedResponseLength = 120;
@@ -30,6 +34,7 @@ public sealed partial class Fca3100Client : IFca3100Client
     private IScpiTransport? _transport;
     private bool _disposed;
     private bool _gateOpen;
+    private bool _gatePrepared;
     private long _gateOpenedTimestamp;
 
     /// <summary>Crea el cliente.</summary>
@@ -234,6 +239,7 @@ public sealed partial class Fca3100Client : IFca3100Client
         try
         {
             IScpiTransport transport = RequireTransport();
+            _gatePrepared = false;
             await Task.Run(() => ApplyAndArm(transport, settings, cancellationToken), cancellationToken).ConfigureAwait(false);
             _gateOpen = false;
             ArmedSettings = settings;
@@ -265,6 +271,7 @@ public sealed partial class Fca3100Client : IFca3100Client
             }
 
             Fca3100Settings settings = ArmedSettings;
+            _gatePrepared = false;
             return settings.Mode == Fca3100Mode.Totalize
                 ? await TestTotalizeAsync(transport, settings, cancellationToken).ConfigureAwait(false)
                 : await Task.Run(() => TestFrequency(transport, settings), cancellationToken).ConfigureAwait(false);
@@ -294,6 +301,7 @@ public sealed partial class Fca3100Client : IFca3100Client
 
             // Volver a armar en conteo deja los registros a cero aunque el equipo estuviera en frecuencia.
             Fca3100Settings totalize = armed with { Mode = Fca3100Mode.Totalize };
+            _gatePrepared = false;
             await Task.Run(
                 () =>
                 {
@@ -304,6 +312,79 @@ public sealed partial class Fca3100Client : IFca3100Client
             _gateOpenedTimestamp = _timeProvider.GetTimestamp();
             _gateOpen = true;
             ArmedSettings = totalize;
+        }
+        catch (InstrumentException ex) when (ex.Kind != InstrumentErrorKind.InvalidState)
+        {
+            HandleOperationFailure(ex);
+            throw;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task PrepareGateAsync(CancellationToken cancellationToken = default)
+    {
+        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            (IScpiTransport transport, Fca3100Settings armed) = RequireArmed();
+            if (_gateOpen)
+            {
+                throw new InstrumentException(InstrumentErrorKind.InvalidState, "La compuerta de conteo ya está abierta.");
+            }
+
+            // Lo mismo que la primera mitad de OpenGateAsync: conteo A+B con los registros a cero y la compuerta cerrada.
+            Fca3100Settings totalize = armed with { Mode = Fca3100Mode.Totalize };
+            _gatePrepared = false;
+            await Task.Run(() => ApplyAndArm(transport, totalize, cancellationToken), cancellationToken).ConfigureAwait(false);
+            ArmedSettings = totalize;
+            _gatePrepared = true;
+        }
+        catch (InstrumentException ex) when (ex.Kind != InstrumentErrorKind.InvalidState)
+        {
+            HandleOperationFailure(ex);
+            throw;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<long> StartPreparedGateAsync(CancellationToken cancellationToken = default)
+    {
+        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            IScpiTransport transport = RequireArmed().Transport;
+            if (_gateOpen)
+            {
+                throw new InstrumentException(InstrumentErrorKind.InvalidState, "La compuerta de conteo ya está abierta.");
+            }
+
+            if (!_gatePrepared)
+            {
+                throw new InstrumentException(InstrumentErrorKind.InvalidState, "Prepara la compuerta del FCA3100 antes de abrirla.");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Un solo comando y el instante justo después de entregarlo a VISA (para la diferencia de arranque).
+            long opened = await Task.Run(
+                () =>
+                {
+                    Send(transport, "TOT:GATE ON");
+                    return _timeProvider.GetTimestamp();
+                },
+                CancellationToken.None).ConfigureAwait(false);
+            _gateOpenedTimestamp = opened;
+            _gateOpen = true;
+            _gatePrepared = false;
+            return opened;
         }
         catch (InstrumentException ex) when (ex.Kind != InstrumentErrorKind.InvalidState)
         {
@@ -380,6 +461,7 @@ public sealed partial class Fca3100Client : IFca3100Client
 
             Fca3100Settings totalize = armed with { Mode = Fca3100Mode.Totalize };
             Fca3100Settings frequency = armed with { Mode = Fca3100Mode.Frequency, FrequencyInput = input };
+            _gatePrepared = false;
             double? result = await Task.Run(
                 () =>
                 {
@@ -644,6 +726,7 @@ public sealed partial class Fca3100Client : IFca3100Client
         IScpiTransport? transport = _transport;
         _transport = null;
         _gateOpen = false;
+        _gatePrepared = false;
         ResourceName = null;
         transport?.Dispose();
     }

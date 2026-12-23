@@ -1,6 +1,6 @@
 # Arquitectura de Electrónica Lab (Login → Carga → Panel con asistente de calibración y configuración de patrones)
 
-> Documento vivo. Las decisiones están en `docs/adr/` (0001–0010; los ADR 0004 y 0005 están superados por el 0010 y el 0001
+> Documento vivo. Las decisiones están en `docs/adr/` (0001–0012; los ADR 0004 y 0005 están superados por el 0010 y el 0001
 > lo está en parte, en el TFM). Si algo de aquí cambia una decisión, se escribe un ADR nuevo. Las secciones 1–10 describen
 > la iteración 1 con las notas de lo que se retiró después (§12.4).
 
@@ -14,8 +14,8 @@
                             [Servidor de correo]  [Tektronix FCA3100] [Contador FPGA]   [Termohigrómetro]
 ```
 El contador Tektronix FCA3100 se usa por VISA (ADR 0008) o con su simulador (`Fca3100:Simulate`, solo DEBUG). La fuente
-simulada de la iteración 1 (`SimulatedMeasurementSource`) se retiró (§12.4); el contador FPGA y el termohigrómetro siguen
-siendo futuros.
+simulada de la iteración 1 (`SimulatedMeasurementSource`) se retiró (§12.4); el contador FPGA se integra según el ADR 0012 (§14) y el
+termohigrómetro sigue siendo futuro.
 
 ## 2. Capas (C4 nivel 2/3)
 
@@ -58,6 +58,7 @@ Reglas:
 | `logs\electronicalab-AAAAMMDD.log` | Serilog, 30 días |
 | `calibration.json` | Factores K en uso (firmado) |
 | `fca3100.json` | Configuración del contador FCA3100 |
+| `fpga.json` | Configuración del contador FPGA: puerto, canales, filtro, ventana de frecuencia, corrección ppm, tolerancia de validación (§14, ADR 0012) |
 | `serie-borrador.json` | Borrador de la serie del asistente (§11) |
 | `instrumentos.json` | Biblioteca de patrones e instrumentos auxiliares (§12, ADR 0010) |
 | `respaldos\instrumentos-*.json` (+ `.info`) | Copias de respaldo de la biblioteca (las 10 últimas; §12.5) |
@@ -496,3 +497,67 @@ por `IAuditLog.WriteAsync` (un fallo se registra y no interrumpe la medición). 
   reaparece lo escrito con su error. Si en la página 1 cambia el número de puntos, lo pendiente se descarta.
 - Pendiente de diseño (no tocado): tira de puntos cortada a 1366×768 y contador de la barra de estado del paso 3
   (QA3-007), y tamaño de las ventanas según el monitor de la ventana propietaria (QA2-018).
+
+## 14. Dos contadores de pulsos: FCA3100 y contador FPGA (ADR 0012)
+
+> Estado: **comunicación con el FPGA, simuladores, adaptadores `IPulseCounter` y orquestador implementados y probados**
+> (plan §14); ViewModels, borrador v3, cálculo por contador y exportación pendientes. Plan, contratos detallados y tareas por agente:
+> `docs/plan/dos-contadores.md`. Las secciones 10, 11 y 13 siguen valiendo para el FCA3100 y para «un contador».
+
+En el paso 1 se elige «FCA3100», «Contador FPGA» o «Ambos» (`CounterSelection`, común y fija al medir la primera fila).
+Con «Ambos» las mismas señales del patrón y del IBP llegan a los dos equipos; cada fila se mide con los dos a la vez y cada
+contador da su propio resultado (MF ± U) con el motor de siempre. Debajo se muestra la tabla de diferencias y, al final y
+como información secundaria, la validación del FPGA frente al FCA3100. No hay gráficas en pantalla: van en el Excel.
+
+### 14.1 Contexto (C4 nivel 1, ampliado)
+```
+ [Operador] ──> [Electrónica Lab (WPF)] ──USB/VISA──> [Tektronix FCA3100]   A = patrón, B = IBP
+                         │
+                         └──Serie FT232RL 115200 8N1──> [Contador FPGA IBMETRO]   C1 = patrón (BNC1 5 V), C2 = IBP (BNC2 5 V)
+ [Señal patrón] ──┬──> FCA3100 A      [Señal IBP] ──┬──> FCA3100 B
+                  └──> FPGA C1                       └──> FPGA C2
+ COM11 = CNC del laboratorio: la app nunca lo abre (ForbiddenSerialPorts, fijo en el código).
+```
+
+### 14.2 Componentes (C4 nivel 3)
+```mermaid
+flowchart LR
+  VM[AcquisitionPageViewModel] --> MRA[IMultiCounterRowAcquirer]
+  MRA --> PC1[Fca3100PulseCounter : IPulseCounter]
+  MRA --> PC2[FpgaPulseCounter : IPulseCounter]
+  PC1 --> FC[IFca3100Client + IFca3100GateControl]
+  PC2 --> FP[IFpgaCounterClient]
+  FC --> VISA[VisaScpiTransport / SimulatedFca3100Transport]
+  FP --> SER[SerialPortLineTransport / SimulatedFpgaTransport]
+  WS[CalibrationWorkspace] --> CALC[ICalibrationCalculator sin cambios]
+  WS --> CMP[CounterComparison]
+  EXP[CalibrationFileExporter] --> CH[ExcelScatterChartWriter - OpenXML]
+```
+
+### 14.3 Tipos
+| Capa | Tipos |
+|---|---|
+| Application `Instruments/Counters/` (creado) | `CounterKind`, `CounterSelection`, `IPulseCounter` (preparar → abrir con un comando → en vivo → terminar → frecuencias → abortar), `CounterGateStart`, `CounterLiveCounts`, `CounterGateResult`, `CounterFrequencies`, `IFca3100GateControl` |
+| Application `Instruments/Fpga/` (creado) | `ForbiddenSerialPorts`, `IFpgaCounterClient`, `IFpgaCounterSettingsStore`, `FpgaCounterSettings`/`FpgaChannelSettings`, `FpgaCounts`, `FpgaFrequency`, `FpgaStatus`, `FpgaAlarms`, `FpgaMode`, `FpgaEdge`, `FpgaErrorCode`, `SerialPortCandidate` |
+| Application `Series/` (creado) | `PointRow`, `CounterReading`, `IMultiCounterRowAcquirer`, `MultiCounterRowAcquisition`, `CounterRowOutcome`, `CounterRowProgress`, `CounterCalculation`, `CounterComparisonReport`, `CounterPointComparison`, `CounterRowDifference`, `CounterValidationSummary`, `ValidationStatistic`, `CounterExportInfo`, `CalibrationResultsExport` |
+| Application (a crear) | `Fca3100PulseCounter`, `FpgaPulseCounter`, `MultiCounterRowAcquirer`, `CounterComparison`, `FpgaCounterSettingsValidator`, `MultiPointCalculation.CalculateAllCounters`; cambios en `CalibrationDocument` (v3) |
+| Infrastructure (a crear) | `Instruments/Serial/` (`ISerialLineTransport`, `SerialPortLineTransportFactory`, `SerialPortDiscovery`), `Instruments/Fpga/` (`FpgaProtocol`, `FpgaCounterClient`, `SimulatedFpgaTransport`, `FpgaCounterSettingsFileStore`), `Options/FpgaOptions`, `Series/Charts/ExcelScatterChartWriter` |
+| Desktop (a crear) | `FpgaConnectionViewModel` + `Views/Dialogs/FpgaConnectionDialog`, selector de contador y columnas por contador (paso 1), resumen por contador, comparación y validación (pasos 2 y 3) |
+
+### 14.4 Reglas
+- Una fila = un instante: T y P del agua se escriben **una vez**; cada contador aporta su `CounterReading` (pulsos,
+  tiempo crudo, tiempo corregido, ppm usado, frecuencias, nota). Para el motor y la exportación se proyecta a `SeriesRow`
+  por contador (`CalibrationDocument.PointSeries(i, contador)`): `CalibrationCalculator` y `SeriesTableLayout` no cambian.
+- «Ambos»: apertura de las dos compuertas en paralelo con un único comando por equipo; diferencia de arranque guardada en
+  la fila; un fallo de un equipo invalida solo su lectura; «Parar» descarta la fila de los dos; al continuar solo se repite
+  lo que falta (fila «no simultánea», fuera de la tabla de diferencias).
+- FPGA: hilo lector único (respuestas / mensajes `!`), un comando a la vez, `*IDN?` antes de configurar, `CH:SRC 1 1` y
+  `CH:SRC 2 3` al conectar, corrección ppm en el tiempo (×(1 + ppm·10⁻⁶)) y en la frecuencia; un punto no mezcla ppm.
+- COM11: comprobado en la búsqueda de puertos, en el cliente y en la fábrica del transporte; no configurable.
+- Borrador **versión 3** con migración 1 → 2 → 3 y copia `serie-borrador.v2.json`; la versión anterior lo pone en
+  cuarentena sin perderlo.
+- Exportación: con un contador el Excel no cambia (salvo la hoja «Gráficas» al final) y el CSV gana «Contador» al final;
+  con «Ambos», hojas « FCA»/« FPGA», «Comparación contadores», «Gráficas» (nativas: Error vs Q [L/min], MF vs Q [L/min],
+  Error vs Qn [m³/h]) y «Validación FPGA».
+- Configuración: sección `Fpga` de appsettings (`Simulate`, `TimeoutMilliseconds` 2000, `ConnectAttempts` 3,
+  `GateEndMarginMilliseconds` 3000) y `fpga.json` en la carpeta de datos.

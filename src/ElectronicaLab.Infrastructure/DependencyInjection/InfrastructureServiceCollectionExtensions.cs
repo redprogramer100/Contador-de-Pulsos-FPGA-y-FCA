@@ -2,6 +2,8 @@ using ElectronicaLab.Application.Auditing;
 using ElectronicaLab.Application.Email;
 using ElectronicaLab.Application.InstrumentLibrary;
 using ElectronicaLab.Application.Instruments;
+using ElectronicaLab.Application.Instruments.Counters;
+using ElectronicaLab.Application.Instruments.Fpga;
 using ElectronicaLab.Application.Measurement;
 using ElectronicaLab.Application.Options;
 using ElectronicaLab.Application.Persistence;
@@ -9,7 +11,10 @@ using ElectronicaLab.Application.Security;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Infrastructure.Auditing;
 using ElectronicaLab.Infrastructure.Email;
+using ElectronicaLab.Infrastructure.Instruments;
 using ElectronicaLab.Infrastructure.Instruments.Fca3100;
+using ElectronicaLab.Infrastructure.Instruments.Fpga;
+using ElectronicaLab.Infrastructure.Instruments.Serial;
 using ElectronicaLab.Infrastructure.Instruments.Visa;
 using ElectronicaLab.Infrastructure.Measurement;
 using ElectronicaLab.Infrastructure.Options;
@@ -21,13 +26,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace ElectronicaLab.Infrastructure.DependencyInjection;
 
 /// <summary>Registro de adaptadores de Infrastructure.</summary>
 public static class InfrastructureServiceCollectionExtensions
 {
-    /// <summary>Registra persistencia, seguridad, correo, auditoría, la serie de calibración y el contador FCA3100.</summary>
+    /// <summary>Registra persistencia, seguridad, correo, auditoría, la serie de calibración y los contadores FCA3100 y FPGA.</summary>
     /// <param name="services">Colección de servicios.</param>
     /// <param name="configuration">Configuración de la app.</param>
     /// <returns>La misma colección.</returns>
@@ -73,6 +79,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<ICalibrationExporter, CalibrationFileExporter>();
 
         AddFca3100(services, configuration);
+        AddFpga(services, configuration);
         return services;
     }
 
@@ -83,14 +90,52 @@ public static class InfrastructureServiceCollectionExtensions
         bool simulate = configuration.GetValue<bool>($"{Fca3100Options.SectionName}:{nameof(Fca3100Options.Simulate)}");
         if (simulate)
         {
-            services.AddSingleton<IScpiTransportFactory, SimulatedFca3100TransportFactory>();
+            // Señal común con el simulador del FPGA: con «Ambos» los dos equipos simulados ven las mismas frecuencias.
+            services.TryAddSingleton<SimulatedFlowSignal>();
+            services.AddSingleton<IScpiTransportFactory>(provider => new SimulatedFca3100TransportFactory(
+                provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<SimulatedFlowSignal>()));
         }
         else
         {
             services.AddSingleton<IScpiTransportFactory, VisaScpiTransportFactory>();
         }
 
-        services.AddSingleton<IFca3100Client, Fca3100Client>();
+        // Un único cliente para las dos interfaces: IFca3100GateControl (apertura en dos fases, ADR 0012) es el mismo objeto.
+        services.AddSingleton<Fca3100Client>();
+        services.AddSingleton<IFca3100Client>(provider => provider.GetRequiredService<Fca3100Client>());
+        services.AddSingleton<IFca3100GateControl>(provider => provider.GetRequiredService<Fca3100Client>());
         services.AddSingleton<IFca3100SettingsStore, Fca3100SettingsFileStore>();
+        services.AddSingleton<IPulseCounter>(provider => new Fca3100PulseCounter(
+            provider.GetRequiredService<IFca3100Client>(),
+            provider.GetRequiredService<IFca3100GateControl>(),
+            provider.GetRequiredService<TimeProvider>()));
+    }
+
+    private static void AddFpga(IServiceCollection services, IConfiguration configuration)
+    {
+        // Contador FPGA por puerto serie (ADR 0012). El puerto se abre solo al pulsar Conectar; COM11 nunca (ForbiddenSerialPorts).
+        services.AddOptions<FpgaOptions>().Bind(configuration.GetSection(FpgaOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
+        bool simulate = configuration.GetValue<bool>($"{FpgaOptions.SectionName}:{nameof(FpgaOptions.Simulate)}");
+        if (simulate)
+        {
+            services.TryAddSingleton<SimulatedFlowSignal>();
+            services.AddSingleton<ISerialLineTransportFactory>(provider => new SimulatedFpgaTransportFactory(
+                provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<SimulatedFlowSignal>())
+            {
+                // Como la placa real (50–70 ms por respuesta), para ver en la UI tiempos parecidos.
+                ResponseLatency = TimeSpan.FromMilliseconds(50),
+            });
+        }
+        else
+        {
+            services.AddSingleton<ISerialLineTransportFactory, SerialPortLineTransportFactory>();
+        }
+
+        services.AddSingleton<IFpgaCounterClient, FpgaCounterClient>();
+        services.AddSingleton<IFpgaCounterSettingsStore, FpgaCounterSettingsFileStore>();
+        services.AddSingleton<IPulseCounter>(provider => new FpgaPulseCounter(
+            provider.GetRequiredService<IFpgaCounterClient>(),
+            provider.GetRequiredService<TimeProvider>(),
+            TimeSpan.FromMilliseconds(provider.GetRequiredService<IOptions<FpgaOptions>>().Value.GateEndMarginMilliseconds)));
     }
 }
