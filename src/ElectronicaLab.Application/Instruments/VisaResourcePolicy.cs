@@ -35,6 +35,6 @@ public static partial class VisaResourcePolicy
     }
 
     // \z (y no $) para que un salto de línea final no cuele; sin espacios en ningún campo.
-    [GeneratedRegex(@"\AUSB\d*::0x[0-9A-F]{4}::0x[0-9A-F]{4}::[^:\s]+(::\d+)?::INSTR\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"\AUSB[0-9]*::0x[0-9A-F]{4}::0x[0-9A-F]{4}::[A-Z0-9_.\-]+(::[0-9]+)?::INSTR\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex UsbInstrumentPattern();
 }

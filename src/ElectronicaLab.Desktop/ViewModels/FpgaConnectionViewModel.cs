@@ -75,7 +75,7 @@ public sealed partial class FpgaConnectionViewModel : ObservableObject, IDialogV
     [NotifyPropertyChangedFor(nameof(HasAlarms))]
     private string _alarmsText = string.Empty;
 
-    /// <summary>Factor de corrección de la base de tiempo [ppm] (texto; coma o punto; negativo si el FPGA mide de menos).</summary>
+    /// <summary>Factor de corrección de la base de tiempo [ppm] (texto; coma o punto; negativo si el FPGA mide frecuencias de menos: si mide 16 ppm de menos, −16).</summary>
     [ObservableProperty]
     private string _correctionPpmText = string.Empty;
 
