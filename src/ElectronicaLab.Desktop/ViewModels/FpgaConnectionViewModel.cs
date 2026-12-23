@@ -22,6 +22,9 @@ public sealed partial class FpgaConnectionViewModel : ObservableObject, IDialogV
     /// <summary>Líneas máximas del registro de comandos.</summary>
     public const int MaxLogLines = 200;
 
+    /// <summary>Indicación con el contador desconectado (al abrir el panel o si se pierde la conexión).</summary>
+    public const string DisconnectedHint = "Conecta el contador FPGA por USB (FT232RL), pon el selector en AUTO y pulsa «Buscar».";
+
     /// <summary>Duración de la lectura de prueba [ms].</summary>
     public const int TestGateMilliseconds = 1000;
 
@@ -231,10 +234,9 @@ public sealed partial class FpgaConnectionViewModel : ObservableObject, IDialogV
 
         LoadSettings(_client.AppliedSettings ?? _savedSettings);
         SyncFromClient();
-        if (State == InstrumentConnectionState.Disconnected)
-        {
-            InfoMessage = "Conecta el contador FPGA por USB (FT232RL), pon el selector en AUTO y pulsa «Buscar».";
-        }
+
+        // Siempre se fija (también a null): al reabrir no queda un aviso de una sesión anterior (QA4-006).
+        InfoMessage = DescribeStateHint(State);
     }
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
@@ -250,9 +252,11 @@ public sealed partial class FpgaConnectionViewModel : ObservableObject, IDialogV
         SelectedPort = Ports.FirstOrDefault(port => string.Equals(port.PortName, _savedSettings.LastPortName, StringComparison.OrdinalIgnoreCase))
             ?? Ports.FirstOrDefault(port => port.IsFtdiCounterCandidate)
             ?? Ports.FirstOrDefault();
-        InfoMessage = Ports.Count == 0
-            ? "No se encontró ningún puerto serie. Revisa el cable USB del contador FPGA y que Windows lo reconozca (Administrador de dispositivos → Puertos COM)."
-            : "Elige el puerto del contador FPGA y pulsa «Conectar».";
+        // Ya conectado, «Elige el puerto…» contradice al estado «Conectado en COMx» (QA4-006).
+        InfoMessage = IsConnected ? DescribeStateHint(State)
+            : Ports.Count == 0
+                ? "No se encontró ningún puerto serie. Revisa el cable USB del contador FPGA y que Windows lo reconozca (Administrador de dispositivos → Puertos COM)."
+                : "Elige el puerto del contador FPGA y pulsa «Conectar».";
     });
 
     [RelayCommand(CanExecute = nameof(CanConnect))]
@@ -427,9 +431,35 @@ public sealed partial class FpgaConnectionViewModel : ObservableObject, IDialogV
         }
         finally
         {
+            // Se sincroniza ANTES de quitar «ocupado»: el cambio de estado de la propia operación no debe pisar el
+            // mensaje que esa operación acaba de escribir (ver OnStateChanged).
+            SyncFromClient();
             IsBusy = false;
             BusyText = null;
-            SyncFromClient();
+        }
+    }
+
+    /// <summary>Indicación coherente con el estado (QA4-006), o <c>null</c> si no hay nada que indicar.</summary>
+    /// <param name="state">Estado de la conexión.</param>
+    /// <returns>Texto para <see cref="InfoMessage"/> o <c>null</c>.</returns>
+    private string? DescribeStateHint(InstrumentConnectionState state) => state switch
+    {
+        InstrumentConnectionState.Disconnected => DisconnectedHint,
+        InstrumentConnectionState.Connected => _client.PortName is { } port
+            ? $"Conectado en {port}. Para cambiar de puerto, primero pulsa «Desconectar»."
+            : "Conectado. Para cambiar de puerto, primero pulsa «Desconectar».",
+
+        // En error lo explica ErrorMessage; mientras conecta, el indicador de progreso.
+        _ => null,
+    };
+
+    // Un cambio de estado que no viene de una operación del panel (p. ej. se pierde el USB o se conecta desde otro
+    // sitio) deja obsoleto el mensaje anterior («Conectado a …», «Elige el puerto…»): se sustituye (QA4-006).
+    partial void OnStateChanged(InstrumentConnectionState value)
+    {
+        if (!IsBusy)
+        {
+            InfoMessage = DescribeStateHint(value);
         }
     }
 

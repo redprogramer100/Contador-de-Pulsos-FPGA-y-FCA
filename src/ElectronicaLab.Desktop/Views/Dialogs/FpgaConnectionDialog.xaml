@@ -328,7 +328,7 @@
                                          AutomationProperties.Name="Factor de corrección de la base de tiempo en ppm" AutomationProperties.AutomationId="FpgaCorrectionPpm"
                                          ToolTip="Número con signo, p. ej. −16 o 3,5 (coma o punto)" />
                                 <TextBlock Style="{StaticResource Style.Text.Caption}" Margin="12,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"
-                                           Text="Negativo si el FPGA mide tiempos de menos (p. ej. −16). La «corrección sugerida» del paso 3 te dice qué valor poner." />
+                                           Text="Negativo si el FPGA mide frecuencias de menos (sus tiempos salen más largos): si mide 16 ppm de menos, pon −16. Lo más seguro es usar la «corrección sugerida» del paso 3." />
                             </DockPanel>
                             <Border Background="{StaticResource Brush.SurfaceAlt}" CornerRadius="6" Padding="10,6" Margin="0,8,0,0" HorizontalAlignment="Left">
                                 <TextBlock FontFamily="{StaticResource Font.Mono}" FontSize="12" Foreground="{StaticResource Brush.TextMuted}"

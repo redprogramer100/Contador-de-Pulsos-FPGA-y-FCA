@@ -106,7 +106,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     [NotifyPropertyChangedFor(nameof(CanEditSettings), nameof(CanChangePoint), nameof(IsCounterSelectionLocked))]
     [NotifyCanExecuteChangedFor(
         nameof(StartCommand), nameof(StopCommand), nameof(ResetCommand), nameof(ExportCommand), nameof(FinishCommand),
-        nameof(AddPointCommand), nameof(RemovePointCommand), nameof(ResetAllCommand))]
+        nameof(AddPointCommand), nameof(RemovePointCommand), nameof(ResetAllCommand),
+        nameof(OpenInstrumentSettingsCommand), nameof(OpenFpgaSettingsCommand))]
     private bool _isMeasuring;
 
     /// <summary>Qué está pasando, en lenguaje del usuario.</summary>
@@ -136,6 +137,14 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     /// <summary>Estado del contador FPGA para el chip del paso 1.</summary>
     [ObservableProperty]
     private string _fpgaStatusText = string.Empty;
+
+    /// <summary><c>true</c> si el FCA3100 está listo para medir (para disparadores de la vista, en vez de buscar «Listo» en el texto; QA4-005).</summary>
+    [ObservableProperty]
+    private bool _isFca3100Ready;
+
+    /// <summary><c>true</c> si el contador FPGA está listo para medir (en vez de buscar «Listo» en <see cref="FpgaStatusText"/>; QA4-005).</summary>
+    [ObservableProperty]
+    private bool _isFpgaReady;
 
     /// <summary>Crea la página.</summary>
     /// <param name="connection">Tarjeta de conexión (reutiliza el ViewModel del panel «Conexión FCA3100»).</param>
@@ -233,6 +242,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             OnPropertyChanged(nameof(UsesFca3100));
             OnPropertyChanged(nameof(UsesFpga));
             OnPropertyChanged(nameof(UsesBothCounters));
+            OnPropertyChanged(nameof(IsAnySimulated));
+            OnPropertyChanged(nameof(SimulationWarningText));
             OnPropertyChanged(nameof(Rows));
         }
     }
@@ -251,6 +262,24 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
 
     /// <summary><c>true</c> con «Ambos» (la tabla muestra un grupo de columnas por contador).</summary>
     public bool UsesBothCounters => _selectedCounterSelection == CounterSelection.Both;
+
+    /// <summary>
+    /// <c>true</c> si alguno de los contadores elegidos (FCA3100, FPGA o los dos con «Ambos») es el simulador: sus pulsos son
+    /// inventados (QA4-004). Sustituye, para el aviso del paso 1, a <c>Connection.IsSimulated</c>, que solo mira el FCA3100.
+    /// </summary>
+    public bool IsAnySimulated => SimulatedCounters().Count > 0;
+
+    /// <summary>
+    /// Aviso «MODO SIMULACIÓN» que dice qué contador elegido es simulado («Contador FPGA en MODO SIMULACIÓN: …»), o
+    /// <c>null</c> si ninguno lo es.
+    /// </summary>
+    public string? SimulationWarningText => SimulatedCounters() switch
+    {
+        [] => null,
+        [CounterKind.Fca3100] => "FCA3100 en MODO SIMULACIÓN: los pulsos y las frecuencias del FCA3100 los genera el simulador, no son una medición real.",
+        [CounterKind.Fpga] => "Contador FPGA en MODO SIMULACIÓN: los pulsos y las frecuencias del contador FPGA los genera el simulador, no son una medición real.",
+        _ => "FCA3100 y contador FPGA en MODO SIMULACIÓN: los pulsos y las frecuencias de los dos contadores los genera el simulador, no son una medición real.",
+    };
 
     /// <summary>
     /// Tolerancia de la validación FPGA frente al FCA3100 [ppm]: la aplicada en el contador FPGA (de <c>fpga.json</c>) o
@@ -716,9 +745,15 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanOpenCounterSettings))]
     private async Task OpenInstrumentSettingsAsync()
     {
+        // También se comprueba aquí: la barra lateral llama a ExecuteAsync directamente (QA4-002).
+        if (!CanOpenCounterSettings())
+        {
+            return;
+        }
+
         _windows.ShowFca3100ConnectionDialog();
 
         // El diálogo pudo cambiar y guardar la configuración: la tarjeta la vuelve a leer.
@@ -726,14 +761,23 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         RefreshCounterStatus();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanOpenCounterSettings))]
     private void OpenFpgaSettings()
     {
+        if (!CanOpenCounterSettings())
+        {
+            return;
+        }
+
         _windows.ShowFpgaConnectionDialog();
         RefreshCounterStatus();
     }
 
     private bool CanStart() => !IsMeasuring && !_selectedPoint.IsFinished;
+
+    // Durante una medición los diálogos de conexión no se abren: «Borrar alarmas», reconectar, desconectar o cambiar la
+    // configuración estropearían la fila en curso (QA4-002).
+    private bool CanOpenCounterSettings() => !IsMeasuring;
 
     private bool CanFinish() => _selectedPoint.HasMeasuredRows && !_selectedPoint.IsFinished;
 
@@ -747,6 +791,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     private bool CanRemovePoint() => !IsMeasuring && Points.Count > 1;
 
     private bool CanExport() => !IsMeasuring && _lockedSettings is not null;
+
+    partial void OnIsMeasuringChanged(bool value) => Connection.IsMeasurementInProgress = value;
 
     partial void OnMethodChanged(CalibrationMethod value)
     {
@@ -994,10 +1040,15 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         point.RefreshSummary();
     }
 
+    private List<CounterKind> SimulatedCounters() =>
+        SelectedCounters.Where(kind => CounterOf(kind)?.IsSimulated ?? false).ToList();
+
     private void RefreshCounterStatus()
     {
         Fca3100StatusText = CounterOf(CounterKind.Fca3100) is { } fca ? fca.NotReadyReason ?? "Listo para medir" : "No disponible";
         FpgaStatusText = CounterOf(CounterKind.Fpga) is { } fpga ? fpga.NotReadyReason ?? "Listo para medir" : "No disponible";
+        IsFca3100Ready = CounterOf(CounterKind.Fca3100) is { NotReadyReason: null };
+        IsFpgaReady = CounterOf(CounterKind.Fpga) is { NotReadyReason: null };
     }
 
     private void OnCounterStateChanged(object? sender, EventArgs e) => _dispatcher.Post(() =>

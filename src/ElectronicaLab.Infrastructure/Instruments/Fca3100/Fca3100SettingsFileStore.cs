@@ -45,7 +45,21 @@ public sealed partial class Fca3100SettingsFileStore : IFca3100SettingsStore
         {
             await using FileStream stream = File.OpenRead(FilePath);
             Fca3100Settings? settings = await JsonSerializer.DeserializeAsync<Fca3100Settings>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);
-            if (settings?.ChannelA is null || settings.ChannelB is null || !Fca3100SettingsValidator.Validate(settings).IsValid)
+            if (settings?.ChannelA is null || settings.ChannelB is null)
+            {
+                LogInvalid(null);
+                return Fca3100Settings.Default;
+            }
+
+            // QA4-001: un LastResource que no sea USB ::INSTR (p. ej. ASRL11::INSTR o COM11, la CNC) se descarta; el resto
+            // de la configuración se conserva.
+            if (settings.LastResource is not null && !VisaResourcePolicy.IsAllowed(settings.LastResource))
+            {
+                LogForbiddenResourceDiscarded();
+                settings = settings with { LastResource = null };
+            }
+
+            if (!Fca3100SettingsValidator.Validate(settings).IsValid)
             {
                 LogInvalid(null);
                 return Fca3100Settings.Default;
@@ -76,4 +90,8 @@ public sealed partial class Fca3100SettingsFileStore : IFca3100SettingsStore
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "fca3100.json no es válido; se usa la configuración por defecto.")]
     private partial void LogInvalid(Exception? exception);
+
+    // Sin el texto del recurso en el log (viene de un archivo editable y no aporta al diagnóstico).
+    [LoggerMessage(Level = LogLevel.Warning, Message = "fca3100.json traía un último recurso VISA que no es USB ::INSTR; se descartó (solo ese campo).")]
+    private partial void LogForbiddenResourceDiscarded();
 }

@@ -23,4 +23,6 @@
     <converters:CounterSelectionShortLabelConverter x:Key="CounterSelectionShortLabelConverter" />
     <converters:ValueWithUncertaintyConverter x:Key="ValueWithUncertaintyConverter" />
     <converters:CounterPairsConverter x:Key="CounterPairsConverter" />
+    <!-- QA4-007: «−0,0 ms» → «0,0 ms» (número con formato «formato|sufijo» o texto ya formateado). -->
+    <converters:NegativeZeroFreeConverter x:Key="NegativeZeroFreeConverter" />
 </ResourceDictionary>

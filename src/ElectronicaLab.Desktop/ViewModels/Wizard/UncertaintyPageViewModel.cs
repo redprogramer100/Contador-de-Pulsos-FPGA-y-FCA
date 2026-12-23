@@ -208,6 +208,15 @@ public sealed partial class UncertaintyPageViewModel : ObservableObject, IDispos
     /// <summary>Veredicto de la validación frente a la tolerancia.</summary>
     public string ValidationVerdictText => Workspace.ValidationVerdictText;
 
+    /// <summary>Veredicto de la validación como valor (no deducido del texto; QA4-005).</summary>
+    public CounterValidationVerdict ValidationVerdict => Workspace.ValidationVerdict;
+
+    /// <summary><c>true</c> solo si la validación cumple (disparador de color «correcto»).</summary>
+    public bool ValidationPasses => Workspace.ValidationPasses;
+
+    /// <summary><c>true</c> solo si la validación no cumple (disparador de color «peligro»).</summary>
+    public bool ValidationFails => Workspace.ValidationFails;
+
     /// <summary>Corrección sugerida en ppm (se aplica a mano), o vacío.</summary>
     public string SuggestedCorrectionText => Workspace.SuggestedCorrectionText;
 
@@ -579,6 +588,9 @@ public sealed partial class UncertaintyPageViewModel : ObservableObject, IDispos
         OnPropertyChanged(nameof(ComparisonRowDifferences));
         OnPropertyChanged(nameof(ValidationRows));
         OnPropertyChanged(nameof(ValidationVerdictText));
+        OnPropertyChanged(nameof(ValidationVerdict));
+        OnPropertyChanged(nameof(ValidationPasses));
+        OnPropertyChanged(nameof(ValidationFails));
         OnPropertyChanged(nameof(SuggestedCorrectionText));
         OnPropertyChanged(nameof(SelectedPointIndex));
         OnPropertyChanged(nameof(SelectedPointTitle));

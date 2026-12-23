@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Data;
+using ElectronicaLab.Desktop.Helpers;
 
 namespace ElectronicaLab.Desktop.Views.Dialogs;
 
@@ -19,7 +20,8 @@ public partial class InstrumentLibraryWindow : Window
     public InstrumentLibraryWindow()
     {
         InitializeComponent();
-        FitToWorkArea(SystemParameters.WorkArea);
+        // QA2-018: el área de trabajo es la del monitor de la ventana dueña, no la del monitor principal.
+        WindowSizing.FitToOwnerMonitorWhenShown(this, FitToWorkArea);
     }
 
     /// <summary>

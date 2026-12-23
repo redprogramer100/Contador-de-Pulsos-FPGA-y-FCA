@@ -59,7 +59,7 @@ public sealed class TwoCountersQaTests : IDisposable
 
     // ---------------------------------------------------------------- Seguridad OT: COM11 por VISA (FCA3100)
 
-    [Theory(Skip = "QA4-001: el FCA3100 abre por VISA cualquier recurso escrito a mano (ASRL11::INSTR o el alias COM11) y le envía *CLS y *IDN?")]
+    [Theory]
     [InlineData("ASRL11::INSTR")]
     [InlineData("asrl11::instr")]
     [InlineData("COM11")]
@@ -86,7 +86,7 @@ public sealed class TwoCountersQaTests : IDisposable
 
     // ---------------------------------------------------------------- Cliente FPGA
 
-    [Fact(Skip = "QA4-002: «Borrar alarmas» (CLR) del diálogo FPGA durante una compuerta del asistente cancela la espera con OperationCanceledException: el orquestador lo toma como «Parar» y descarta también la lectura del FCA3100")]
+    [Fact]
     public async Task FpgaClear_DuringActiveGate_GateWaitFailsAsInstrumentError_NotAsUserCancellation()
     {
         // Arrange
@@ -105,9 +105,9 @@ public sealed class TwoCountersQaTests : IDisposable
     }
 
     [Fact]
-    public async Task FpgaClear_DuringActiveGate_CurrentBehaviour_IsCancellation()
+    public async Task FpgaClear_DuringActiveGate_IsNotACancellation_AndExplainsWhy()
     {
-        // Evidencia de QA4-002 (comportamiento actual, la prueba pasa): la espera termina con TaskCanceledException.
+        // QA4-002 corregido: antes la espera terminaba con TaskCanceledException (el orquestador lo tomaba como «Parar»).
         using var rig = new FpgaTestRig();
         await rig.ConnectAsync();
         await rig.Client.ClearAsync();
@@ -117,7 +117,9 @@ public sealed class TwoCountersQaTests : IDisposable
         await rig.Client.ClearAsync();
         Exception? ex = await Record.ExceptionAsync(() => wait.WaitAsync(TimeSpan.FromSeconds(5)));
 
-        Assert.IsAssignableFrom<OperationCanceledException>(ex);
+        Assert.IsNotAssignableFrom<OperationCanceledException>(ex);
+        InstrumentException instrument = Assert.IsType<InstrumentException>(ex);
+        Assert.Equal(ElectronicaLab.Infrastructure.Instruments.Fpga.FpgaCounterClient.GateClearedMessage, instrument.Message);
     }
 
     [Fact]

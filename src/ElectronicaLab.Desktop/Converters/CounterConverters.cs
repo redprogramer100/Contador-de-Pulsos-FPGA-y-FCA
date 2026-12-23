@@ -114,3 +114,35 @@ public sealed class CounterPairsConverter : IMultiValueConverter
     /// <inheritdoc />
     public object[] ConvertBack(object? value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>
+/// Quita el signo a un cero redondeado («−0,0 ms» → «0,0 ms», QA4-007). Con un número (<c>double?</c>) le da formato con el
+/// parámetro «formato|sufijo» (p. ej. <c>0.0| ms</c>); con un texto ya formateado por el ViewModel, solo corrige los ceros
+/// negativos que contenga. Un número nulo o no finito da texto vacío. No cambia ningún valor: solo cómo se escribe.
+/// </summary>
+public sealed partial class NegativeZeroFreeConverter : IValueConverter
+{
+    /// <inheritdoc />
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        string[] parts = (parameter as string ?? "0.0").Split('|');
+        string text = value switch
+        {
+            double number when double.IsFinite(number) => number.ToString(parts[0], culture) + (parts.Length > 1 ? parts[1] : string.Empty),
+            string formatted => formatted,
+            _ => string.Empty,
+        };
+        return Normalize(text);
+    }
+
+    /// <inheritdoc />
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+
+    /// <summary>Quita el signo («-» o «−») de los ceros como «-0», «−0,0» o «-0.000» que no van seguidos de más cifras.</summary>
+    /// <param name="text">Texto con números ya formateados.</param>
+    /// <returns>El mismo texto sin ceros negativos.</returns>
+    public static string Normalize(string text) => string.IsNullOrEmpty(text) ? string.Empty : NegativeZero().Replace(text, string.Empty);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\d.,])[-\u2212](?=0(?:[.,]0+)?(?![\d.,]))", System.Text.RegularExpressions.RegexOptions.CultureInvariant, 1000)]
+    private static partial System.Text.RegularExpressions.Regex NegativeZero();
+}

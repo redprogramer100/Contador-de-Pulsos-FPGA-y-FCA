@@ -205,7 +205,7 @@
                     </DataGrid.ItemsSource>
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Header="Punto" Width="78" CellTemplate="{StaticResource Template.PointSummary.NumberCell}" />
-                        <DataGridTextColumn Header="Caudal IBP [L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Caudal IBP&#x0a;[L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
                         <DataGridTemplateColumn Width="136" HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fca}" CellStyle="{StaticResource Style.DataGridCell.Fca.First}">
                             <DataGridTemplateColumn.Header>
                                 <StackPanel>
@@ -275,7 +275,7 @@
                               AutomationProperties.HelpText="Un renglón por punto. El renglón elegido es el punto cuyo resultado y presupuesto se muestran.">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Punto" Width="82" CellTemplate="{StaticResource Template.PointSummary.NumberCell}" />
-                            <DataGridTextColumn Header="Caudal IBP [L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="80" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="Caudal IBP&#x0a;[L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="80" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
                             <DataGridTextColumn Header="MF" Binding="{Binding MeterFactor, StringFormat=0.00000}" Width="74" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
                             <DataGridTextColumn Header="U(MF)" Binding="{Binding MeterFactorUncertainty, StringFormat=0.00000}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
                             <DataGridTextColumn Header="Error E [%]" Binding="{Binding ErrorPercent, StringFormat=+0.000;-0.000;0.000}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
@@ -567,11 +567,11 @@
                                 <Setter Property="Background" Value="{StaticResource Brush.SurfaceAlt}" />
                                 <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ValidationVerdictText, Converter={StaticResource TextContainsConverter}, ConverterParameter='Cumple:'}" Value="True">
+                                    <DataTrigger Binding="{Binding ValidationPasses}" Value="True">
                                         <Setter Property="Background" Value="{StaticResource Brush.SuccessSoft}" />
                                         <Setter Property="BorderBrush" Value="{StaticResource Brush.SuccessBorder}" />
                                     </DataTrigger>
-                                    <DataTrigger Binding="{Binding ValidationVerdictText, Converter={StaticResource TextContainsConverter}, ConverterParameter='No cumple'}" Value="True">
+                                    <DataTrigger Binding="{Binding ValidationFails}" Value="True">
                                         <Setter Property="Background" Value="{StaticResource Brush.WarningSoft}" />
                                         <Setter Property="BorderBrush" Value="{StaticResource Brush.WarningBorder}" />
                                     </DataTrigger>
@@ -585,11 +585,11 @@
                                         <Setter Property="Data" Value="{StaticResource Icon.Info}" />
                                         <Setter Property="Fill" Value="{StaticResource Brush.TextMuted}" />
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ValidationVerdictText, Converter={StaticResource TextContainsConverter}, ConverterParameter='Cumple:'}" Value="True">
+                                            <DataTrigger Binding="{Binding ValidationPasses}" Value="True">
                                                 <Setter Property="Data" Value="{StaticResource Icon.CheckCircle}" />
                                                 <Setter Property="Fill" Value="{StaticResource Brush.Success}" />
                                             </DataTrigger>
-                                            <DataTrigger Binding="{Binding ValidationVerdictText, Converter={StaticResource TextContainsConverter}, ConverterParameter='No cumple'}" Value="True">
+                                            <DataTrigger Binding="{Binding ValidationFails}" Value="True">
                                                 <Setter Property="Data" Value="{StaticResource Icon.Alert}" />
                                                 <Setter Property="Fill" Value="{StaticResource Brush.Warning}" />
                                             </DataTrigger>

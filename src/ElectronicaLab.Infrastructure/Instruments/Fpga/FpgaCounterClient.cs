@@ -29,6 +29,9 @@ namespace ElectronicaLab.Infrastructure.Instruments.Fpga;
 /// </summary>
 public sealed partial class FpgaCounterClient : IFpgaCounterClient
 {
+    /// <summary>Motivo con el que termina la espera de la compuerta si se borra el contador (CLR) durante la medición.</summary>
+    public const string GateClearedMessage = "Se borró el contador FPGA durante la medición (Borrar alarmas). La lectura del FPGA no vale: repite la fila.";
+
     private const int MaxLoggedLength = 120;
     private static readonly TimeSpan ReaderPollInterval = TimeSpan.FromMilliseconds(250);
 
@@ -168,27 +171,17 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
             LastError = null;
             ResetDeviceState();
             SetState(InstrumentConnectionState.Connecting);
-            for (int attempt = 1; ; attempt++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    Note(ScpiDirection.Info, $"Abriendo {port} (intento {attempt} de {_options.ConnectAttempts})…");
-                    InstrumentIdentity identity = await OpenAndConfigureAsync(port, settings).ConfigureAwait(false);
-                    Identity = identity;
-                    AppliedSettings = settings;
-                    SetState(InstrumentConnectionState.Connected);
-                    LogConnected(identity.Model, port);
-                    await AuditAsync(AuditEventType.InstrumentConnected, identity, port).ConfigureAwait(false);
-                    return identity;
-                }
-                catch (InstrumentException ex) when (IsTransient(ex) && attempt < _options.ConnectAttempts)
-                {
-                    Note(ScpiDirection.Error, ex.Message);
-                    TimeSpan delay = TimeSpan.FromMilliseconds(500 * Math.Pow(2, attempt - 1));
-                    await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
-                }
-            }
+
+            // Solo se reintenta ABRIR el puerto (QA4-008). Si el equipo no contesta al *IDN?, se cierra sin volver a
+            // abrirlo ni enviarle nada más: la guía del contador pide no insistir con un equipo desconocido.
+            Session session = await OpenSessionWithRetriesAsync(port, cancellationToken).ConfigureAwait(false);
+            InstrumentIdentity identity = await IdentifyAndConfigureAsync(session, port, settings).ConfigureAwait(false);
+            Identity = identity;
+            AppliedSettings = settings;
+            SetState(InstrumentConnectionState.Connected);
+            LogConnected(identity.Model, port);
+            await AuditAsync(AuditEventType.InstrumentConnected, identity, port).ConfigureAwait(false);
+            return identity;
         }
         catch (InstrumentException ex)
         {
@@ -294,7 +287,10 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
                 {
                     _alarms = FpgaAlarms.None;
                     _gateActive = false;
-                    _gateWait?.TrySetCanceled();
+
+                    // Un CLR con la compuerta abierta invalida SOLO la lectura del FPGA: es un fallo del equipo, no un
+                    // «Parar» del usuario (una cancelación haría descartar también la lectura del FCA3100; QA4-002).
+                    _gateWait?.TrySetException(new InstrumentException(InstrumentErrorKind.InvalidState, GateClearedMessage));
                     _gateWait = null;
                 }
 
@@ -562,12 +558,48 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
         }
     }
 
-    private async Task<InstrumentIdentity> OpenAndConfigureAsync(string port, FpgaCounterSettings settings)
+    private async Task<Session> OpenSessionWithRetriesAsync(string port, CancellationToken cancellationToken)
     {
-        Session session = await Task.Run(() => OpenSession(port)).ConfigureAwait(false);
+        for (int attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                Note(ScpiDirection.Info, $"Abriendo {port} (intento {attempt} de {_options.ConnectAttempts})…");
+                return await Task.Run(() => OpenSession(port), CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (InstrumentException ex) when (IsTransient(ex) && attempt < _options.ConnectAttempts)
+            {
+                Note(ScpiDirection.Error, ex.Message);
+                TimeSpan delay = TimeSpan.FromMilliseconds(500 * Math.Pow(2, attempt - 1));
+                await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    // Un solo *IDN? con su tiempo de espera; un fallo aquí no se reintenta (ver QA4-008).
+    private async Task<string> QueryIdentityOnceAsync(Session session, string port)
+    {
         try
         {
-            string identityLine = await QueryAsync(session, "*IDN?").ConfigureAwait(false);
+            return await QueryAsync(session, "*IDN?").ConfigureAwait(false);
+        }
+        catch (InstrumentException ex) when (ex.Kind == InstrumentErrorKind.Timeout)
+        {
+            throw new InstrumentException(
+                InstrumentErrorKind.Timeout,
+                string.Create(
+                    CultureInfo.CurrentCulture,
+                    $"El equipo del puerto {port} no respondió a la identificación (*IDN?) en {_options.TimeoutMilliseconds} ms. Se cerró el puerto sin enviarle nada más. Comprueba que sea el contador FPGA (USB Serial Port, FT232R) y que esté encendido, y vuelve a pulsar «Conectar»."),
+                ex);
+        }
+    }
+
+    private async Task<InstrumentIdentity> IdentifyAndConfigureAsync(Session session, string port, FpgaCounterSettings settings)
+    {
+        try
+        {
+            string identityLine = await QueryIdentityOnceAsync(session, port).ConfigureAwait(false);
             if (!FpgaProtocol.IsCounterIdentity(identityLine))
             {
                 // Otro equipo en ese puerto: se cierra sin enviarle nada más.

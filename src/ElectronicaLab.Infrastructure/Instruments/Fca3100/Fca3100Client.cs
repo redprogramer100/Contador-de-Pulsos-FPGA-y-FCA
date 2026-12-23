@@ -95,7 +95,7 @@ public sealed partial class Fca3100Client : IFca3100Client, IFca3100GateControl
         {
             Note(ScpiDirection.Info, "Buscando instrumentos VISA (" + Fca3100Scpi.UsbSearchExpression + ")…");
             IReadOnlyList<string> all = await Task.Run(() => _factory.FindResources(Fca3100Scpi.UsbSearchExpression), cancellationToken).ConfigureAwait(false);
-            List<string> tektronix = all.Where(Fca3100Scpi.IsTektronixUsb).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            List<string> tektronix = all.Where(VisaResourcePolicy.IsAllowed).Where(Fca3100Scpi.IsTektronixUsb).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             Note(ScpiDirection.Info, $"{tektronix.Count} instrumento(s) Tektronix de {all.Count} recurso(s) USB.");
             return tektronix;
         }
@@ -115,7 +115,16 @@ public sealed partial class Fca3100Client : IFca3100Client, IFca3100GateControl
     public async Task<InstrumentIdentity> ConnectAsync(string resourceName, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
-        resourceName = resourceName.Trim();
+
+        // Primera barrera antes de tocar VISA (QA4-001): solo recursos USB ::INSTR; COM11/ASRL11 (CNC) nunca llegan a viOpen.
+        // Se valida el texto tal cual, sin recortar: un recurso con espacios se rechaza.
+        if (!VisaResourcePolicy.IsAllowed(resourceName))
+        {
+            Note(ScpiDirection.Error, VisaResourcePolicy.Message);
+            LogResourceRejected();
+            throw new InstrumentException(InstrumentErrorKind.InvalidState, VisaResourcePolicy.Message);
+        }
+
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -758,6 +767,10 @@ public sealed partial class Fca3100Client : IFca3100Client, IFca3100GateControl
 
     [LoggerMessage(Level = LogLevel.Information, Message = "FCA3100 armado en modo {Mode}.")]
     private partial void LogArmed(Fca3100Mode mode);
+
+    // Sin el texto del recurso: puede venir escrito a mano o de un archivo y no aporta al diagnóstico.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "FCA3100: se rechazó un recurso VISA que no es USB ::INSTR (lista blanca, QA4-001).")]
+    private partial void LogResourceRejected();
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "FCA3100: falla {Kind}.")]
     private partial void LogFailure(InstrumentErrorKind kind, Exception exception);

@@ -58,6 +58,9 @@ public sealed class VisaScpiTransportFactory : IScpiTransportFactory, IDisposabl
     public IScpiTransport Open(string resourceName, TimeSpan timeout)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
+
+        // Última barrera antes de viOpen (QA4-001): VISA abre también puertos serie (ASRL11::INSTR o el alias COM11 = CNC).
+        VisaResourcePolicy.ThrowIfNotAllowed(resourceName);
         uint rm = GetResourceManager();
         int status = VisaNative.Open(rm, resourceName, 0, (uint)Math.Clamp(timeout.TotalMilliseconds, 0, int.MaxValue), out uint instrument);
         if (status == VisaNative.ErrorResourceNotFound)

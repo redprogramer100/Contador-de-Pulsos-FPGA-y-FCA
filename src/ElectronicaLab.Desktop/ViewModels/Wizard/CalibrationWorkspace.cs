@@ -276,6 +276,17 @@ public sealed partial class CalibrationWorkspace : ObservableObject
     /// <summary>«Cumple: |media| ≤ 50 ppm en patrón e IBP» / «No cumple…» / «Sin filas simultáneas», o vacío con un contador.</summary>
     public string ValidationVerdictText { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// Veredicto de la validación calculado de <see cref="CounterValidationSummary.WithinTolerance"/> (no del texto; QA4-005).
+    /// </summary>
+    public CounterValidationVerdict ValidationVerdict { get; private set; } = CounterValidationVerdict.NotApplicable;
+
+    /// <summary><c>true</c> solo si la validación cumple (para disparadores de la vista).</summary>
+    public bool ValidationPasses => ValidationVerdict == CounterValidationVerdict.Passes;
+
+    /// <summary><c>true</c> solo si la validación no cumple (para disparadores de la vista).</summary>
+    public bool ValidationFails => ValidationVerdict == CounterValidationVerdict.Fails;
+
     /// <summary>«Corrección sugerida para el FPGA: −16,0 ppm (escríbela a mano en «Conexión contador FPGA»)», o vacío.</summary>
     public string SuggestedCorrectionText { get; private set; } = string.Empty;
 
@@ -510,6 +521,9 @@ public sealed partial class CalibrationWorkspace : ObservableObject
         OnPropertyChanged(nameof(HasComparison));
         OnPropertyChanged(nameof(ValidationRows));
         OnPropertyChanged(nameof(ValidationVerdictText));
+        OnPropertyChanged(nameof(ValidationVerdict));
+        OnPropertyChanged(nameof(ValidationPasses));
+        OnPropertyChanged(nameof(ValidationFails));
         OnPropertyChanged(nameof(SuggestedCorrectionText));
         OnPropertyChanged(nameof(AllPointsValid));
 
@@ -546,6 +560,7 @@ public sealed partial class CalibrationWorkspace : ObservableObject
             ComparisonRowDifferences = [];
             ValidationRows = [];
             ValidationVerdictText = string.Empty;
+            ValidationVerdict = CounterValidationVerdict.NotApplicable;
             SuggestedCorrectionText = string.Empty;
             return;
         }
@@ -562,6 +577,12 @@ public sealed partial class CalibrationWorkspace : ObservableObject
             new("Diferencia de arranque [ms]", validation.StartSkewMilliseconds.Count, validation.StartSkewMilliseconds.Mean, validation.StartSkewMilliseconds.StandardDeviation),
         ];
         string tolerance = validation.TolerancePpm.ToString("0.##", CultureInfo.CurrentCulture);
+        ValidationVerdict = validation.WithinTolerance switch
+        {
+            true => CounterValidationVerdict.Passes,
+            false => CounterValidationVerdict.Fails,
+            _ => CounterValidationVerdict.NoSimultaneousRows,
+        };
         ValidationVerdictText = validation.WithinTolerance switch
         {
             true => $"Cumple: la media de la diferencia de frecuencia está dentro de ±{tolerance} ppm en el patrón y en el IBP.",

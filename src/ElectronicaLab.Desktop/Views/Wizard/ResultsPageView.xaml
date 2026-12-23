@@ -117,7 +117,7 @@
                     </DataGrid.ItemsSource>
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Header="Punto" Width="86" CellTemplate="{StaticResource Template.PointSummary.NumberCell}" />
-                        <DataGridTextColumn Header="Caudal IBP [L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="86" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Caudal IBP&#x0a;[L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="86" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
                         <DataGridTemplateColumn Width="144" HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fca}" CellStyle="{StaticResource Style.DataGridCell.Fca.First}">
                             <DataGridTemplateColumn.Header>
                                 <StackPanel>
@@ -213,7 +213,7 @@
                           AutomationProperties.HelpText="Un renglón por punto. El renglón elegido es el punto que se muestra en el detalle.">
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Header="Punto" Width="86" CellTemplate="{StaticResource Template.PointSummary.NumberCell}" />
-                        <DataGridTextColumn Header="Caudal IBP [L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="96" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Caudal IBP&#x0a;[L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="96" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
                         <DataGridTextColumn Header="Filas" Binding="{Binding RowCount}" Width="54" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
                         <DataGridTextColumn Header="MF" Binding="{Binding MeterFactor, StringFormat=0.00000}" Width="88" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
                         <DataGridTextColumn Header="U(MF)" Binding="{Binding MeterFactorUncertainty, StringFormat=0.00000}" Width="84" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
