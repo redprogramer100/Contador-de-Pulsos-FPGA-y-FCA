@@ -171,6 +171,7 @@ public sealed partial class CalibrationWizardViewModel : ObservableObject, IDisp
                 return;
             }
 
+            Workspace.ValidationTolerancePpm = Acquisition.ValidationTolerancePpm;
             await Workspace.PrepareAsync(Acquisition.CurrentDocument!).ConfigureAwait(true);
             Results.Activate();
             CurrentStep = 2;

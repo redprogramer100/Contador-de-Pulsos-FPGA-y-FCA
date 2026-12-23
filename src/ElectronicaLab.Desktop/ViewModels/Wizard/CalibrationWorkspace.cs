@@ -1,5 +1,7 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ElectronicaLab.Application.InstrumentLibrary;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Calibration.Modelo;
 using ElectronicaLab.Calibration.Persistencia;
@@ -31,6 +33,7 @@ public sealed record InstrumentOption(string Code, string Display, bool IsExpire
 /// <param name="UncertaintyPercent">U relativa informada [%], o <c>null</c>.</param>
 /// <param name="StatusText">«Calculado» o el motivo por el que no se pudo calcular.</param>
 /// <param name="IsValid"><c>true</c> si el punto se calculó.</param>
+/// <param name="CounterName">Contador («FCA3100» / «Contador FPGA») en la tabla con los dos; <c>null</c> en la de uno.</param>
 public sealed record PointSummaryRow(
     int Index,
     int Number,
@@ -44,22 +47,30 @@ public sealed record PointSummaryRow(
     double? CorrectedKFactor,
     double? UncertaintyPercent,
     string StatusText,
-    bool IsValid)
+    bool IsValid,
+    string? CounterName = null)
 {
     /// <summary>Crea el renglón a partir del cálculo de un punto.</summary>
     /// <param name="index">Índice del punto.</param>
     /// <param name="point">Cálculo.</param>
     /// <returns>Renglón.</returns>
-    public static PointSummaryRow From(int index, PointCalculation point)
+    public static PointSummaryRow From(int index, PointCalculation point) => From(index, point, null);
+
+    /// <summary>Crea el renglón a partir del cálculo de un punto con un contador.</summary>
+    /// <param name="index">Índice del punto.</param>
+    /// <param name="point">Cálculo.</param>
+    /// <param name="counterName">Nombre del contador, o <c>null</c>.</param>
+    /// <returns>Renglón.</returns>
+    public static PointSummaryRow From(int index, PointCalculation point, string? counterName)
     {
         ArgumentNullException.ThrowIfNull(point);
         return point.Outcome is { IsValid: true } outcome
             ? new PointSummaryRow(
                 index, point.Number, point.Label, outcome.Rows.Count, outcome.Point.Caudal, outcome.MeterFactor, outcome.MeterFactorUncertainty,
-                outcome.ErrorPercent, outcome.ErrorUncertaintyPercentPoints, outcome.CorrectedKFactor, outcome.ReportedUncertaintyPercent, "Calculado", true)
+                outcome.ErrorPercent, outcome.ErrorUncertaintyPercentPoints, outcome.CorrectedKFactor, outcome.ReportedUncertaintyPercent, "Calculado", true, counterName)
             : new PointSummaryRow(
                 index, point.Number, point.Label, point.Series.CompletedRows.Count(), null, null, null, null, null, null, null,
-                point.ErrorMessage ?? MultiPointCalculation.EngineFailedMessage, false);
+                point.ErrorMessage ?? MultiPointCalculation.EngineFailedMessage, false, counterName);
     }
 }
 
@@ -79,10 +90,78 @@ public sealed class PointAmbientChangedEventArgs(int PointIndex, AmbientReading?
     public AmbientReading? Final { get; } = Final;
 }
 
+/// <summary>Renglón de la tabla de diferencias entre contadores por punto (pasos 2 y 3, solo con «Ambos»).</summary>
+/// <param name="Number">Punto.</param>
+/// <param name="MeterFactorFca">MF del FCA3100, o <c>null</c>.</param>
+/// <param name="MeterFactorFpga">MF del FPGA, o <c>null</c>.</param>
+/// <param name="MeterFactorDifference">MF FPGA − MF FCA3100, o <c>null</c>.</param>
+/// <param name="ErrorPercentFca">E del FCA3100 [%], o <c>null</c>.</param>
+/// <param name="ErrorPercentFpga">E del FPGA [%], o <c>null</c>.</param>
+/// <param name="ErrorDifference">E FPGA − E FCA3100 [puntos %], o <c>null</c>.</param>
+/// <param name="ReferencePulsesPercent">Media de la diferencia de pulsos del patrón [%], o <c>null</c>.</param>
+/// <param name="UnderTestPulsesPercent">Media de la diferencia de pulsos del IBP [%], o <c>null</c>.</param>
+/// <param name="ReferenceFrequencyPpm">Media de la diferencia de frecuencia del patrón [ppm], o <c>null</c>.</param>
+/// <param name="UnderTestFrequencyPpm">Media de la diferencia de frecuencia del IBP [ppm], o <c>null</c>.</param>
+/// <param name="ComparedRows">Filas simultáneas comparadas.</param>
+/// <param name="NonSimultaneousRows">Filas excluidas por no ser simultáneas.</param>
+public sealed record CounterComparisonRow(
+    int Number,
+    double? MeterFactorFca,
+    double? MeterFactorFpga,
+    double? MeterFactorDifference,
+    double? ErrorPercentFca,
+    double? ErrorPercentFpga,
+    double? ErrorDifference,
+    double? ReferencePulsesPercent,
+    double? UnderTestPulsesPercent,
+    double? ReferenceFrequencyPpm,
+    double? UnderTestFrequencyPpm,
+    int ComparedRows,
+    int NonSimultaneousRows)
+{
+    /// <summary>Crea el renglón a partir de la comparación de un punto.</summary>
+    /// <param name="point">Comparación.</param>
+    /// <returns>Renglón.</returns>
+    public static CounterComparisonRow From(CounterPointComparison point)
+    {
+        ArgumentNullException.ThrowIfNull(point);
+        return new CounterComparisonRow(
+            point.PointNumber,
+            point.MeterFactorFca,
+            point.MeterFactorFpga,
+            Difference(point.MeterFactorFca, point.MeterFactorFpga),
+            point.ErrorPercentFca,
+            point.ErrorPercentFpga,
+            Difference(point.ErrorPercentFca, point.ErrorPercentFpga),
+            Mean(point.Rows.Select(row => row.ReferencePulsesDifferencePercent)),
+            Mean(point.Rows.Select(row => row.UnderTestPulsesDifferencePercent)),
+            Mean(point.Rows.Select(row => row.ReferenceFrequencyPpm)),
+            Mean(point.Rows.Select(row => row.UnderTestFrequencyPpm)),
+            point.Rows.Count,
+            point.NonSimultaneousRows);
+    }
+
+    private static double? Difference(double? fca, double? fpga) => fca is { } a && fpga is { } b ? b - a : null;
+
+    private static double? Mean(IEnumerable<double?> values)
+    {
+        List<double> present = values.Where(value => value is not null).Select(value => value!.Value).ToList();
+        return present.Count == 0 ? null : present.Average();
+    }
+}
+
+/// <summary>Renglón de la tabla de validación FPGA frente al FCA3100 (información secundaria).</summary>
+/// <param name="Quantity">Magnitud.</param>
+/// <param name="Count">Filas.</param>
+/// <param name="Mean">Media, o <c>null</c>.</param>
+/// <param name="StandardDeviation">Desviación estándar, o <c>null</c>.</param>
+public sealed record ValidationRow(string Quantity, int Count, double? Mean, double? StandardDeviation);
+
 /// <summary>
 /// Estado compartido por las páginas 2 y 3: calibración medida (todos los puntos), biblioteca de instrumentos, datos
-/// comunes del cálculo, resultado del motor para cada punto y punto seleccionado (su detalle y su presupuesto). Cada
-/// cambio de datos vuelve a ejecutar el motor para todos los puntos (es rápido: como mucho 10).
+/// comunes del cálculo, resultado del motor para cada punto y cada contador, contador y punto seleccionados (su detalle y
+/// su presupuesto), y con «Ambos» la comparación entre contadores y la validación del FPGA. Cada cambio de datos vuelve a
+/// ejecutar el motor para todos los puntos de todos los contadores (es rápido: como mucho 10 × 2).
 /// </summary>
 public sealed partial class CalibrationWorkspace : ObservableObject
 {
@@ -90,6 +169,8 @@ public sealed partial class CalibrationWorkspace : ObservableObject
     private readonly IInstrumentLibraryService _library;
     private readonly TimeProvider _timeProvider;
     private IReadOnlyList<PointCalculation> _points = [];
+    private List<CounterCalculation> _calculations = [];
+    private CounterKind _selectedCounter = CounterKind.Fca3100;
 
     /// <summary>Datos comunes del cálculo (patrón, sensores, T. de referencia, k, piso). El ambiente va en cada punto.</summary>
     [ObservableProperty]
@@ -137,8 +218,66 @@ public sealed partial class CalibrationWorkspace : ObservableObject
     /// <summary>Serie del punto seleccionado.</summary>
     public SeriesDocument? Series => SelectedPoint?.Series;
 
-    /// <summary>Resultado de cada punto, en orden.</summary>
+    /// <summary>Resultado de cada punto con el contador seleccionado, en orden.</summary>
     public IReadOnlyList<PointCalculation> Points => _points;
+
+    /// <summary>Resultados de todos los contadores (uno con un contador; FCA3100 y FPGA con «Ambos»).</summary>
+    public IReadOnlyList<CounterCalculation> Calculations => _calculations;
+
+    /// <summary>Contadores de la calibración.</summary>
+    public IReadOnlyList<CounterKind> Counters => Calibration?.SelectedCounters ?? [CounterKind.Fca3100];
+
+    /// <summary><c>true</c> con «Ambos» (las páginas muestran el selector de contador y la tabla de diferencias).</summary>
+    public bool HasMultipleCounters => Counters.Count > 1;
+
+    /// <summary>Contador cuyo detalle (filas, presupuesto) se muestra. Los contadores que no están en la calibración se ignoran.</summary>
+    public CounterKind SelectedCounter
+    {
+        get => _selectedCounter;
+        set
+        {
+            if (value == _selectedCounter || !Counters.Contains(value))
+            {
+                return;
+            }
+
+            _selectedCounter = value;
+            ApplyCounter();
+            OnPropertyChanged(nameof(SelectedCounter));
+            OnPropertyChanged(nameof(SelectedCounterName));
+            Recalculated?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Nombre del contador seleccionado.</summary>
+    public string SelectedCounterName => CalibrationDocument.CounterName(_selectedCounter);
+
+    /// <summary>Tabla resumen con un renglón por punto y contador (con «Ambos»; con un contador es igual a <see cref="PointSummaries"/>).</summary>
+    public IReadOnlyList<PointSummaryRow> CounterSummaries { get; private set; } = [];
+
+    /// <summary>Comparación entre contadores (solo con «Ambos»), o <c>null</c>.</summary>
+    public CounterComparisonReport? Comparison { get; private set; }
+
+    /// <summary>Tabla de diferencias por punto (vacía con un contador).</summary>
+    public IReadOnlyList<CounterComparisonRow> ComparisonRows { get; private set; } = [];
+
+    /// <summary>Diferencias fila a fila (solo filas simultáneas).</summary>
+    public IReadOnlyList<CounterRowDifference> ComparisonRowDifferences { get; private set; } = [];
+
+    /// <summary><c>true</c> si hay comparación entre contadores.</summary>
+    public bool HasComparison => Comparison is not null;
+
+    /// <summary>Tolerancia de la validación FPGA frente al FCA3100 [ppm] (la de <c>fpga.json</c>; la fija el asistente).</summary>
+    public double ValidationTolerancePpm { get; set; } = CounterComparison.DefaultTolerancePpm;
+
+    /// <summary>Tabla de la validación (frecuencias, pulsos y diferencia de arranque).</summary>
+    public IReadOnlyList<ValidationRow> ValidationRows { get; private set; } = [];
+
+    /// <summary>«Cumple: |media| ≤ 50 ppm en patrón e IBP» / «No cumple…» / «Sin filas simultáneas», o vacío con un contador.</summary>
+    public string ValidationVerdictText { get; private set; } = string.Empty;
+
+    /// <summary>«Corrección sugerida para el FPGA: −16,0 ppm (escríbela a mano en «Conexión contador FPGA»)», o vacío.</summary>
+    public string SuggestedCorrectionText { get; private set; } = string.Empty;
 
     /// <summary>Tabla resumen: un renglón por punto.</summary>
     public IReadOnlyList<PointSummaryRow> PointSummaries { get; private set; } = [];
@@ -163,8 +302,8 @@ public sealed partial class CalibrationWorkspace : ObservableObject
     /// <summary><c>true</c> si el punto seleccionado tiene resultado válido.</summary>
     public bool HasOutcome => Outcome is { IsValid: true };
 
-    /// <summary><c>true</c> si todos los puntos tienen resultado válido.</summary>
-    public bool AllPointsValid => _points.Count > 0 && _points.All(point => point.IsValid);
+    /// <summary><c>true</c> si todos los puntos de todos los contadores tienen resultado válido.</summary>
+    public bool AllPointsValid => _calculations.Count > 0 && _calculations.All(calculation => calculation.Points.Count > 0 && calculation.Points.All(point => point.IsValid));
 
     /// <summary>Fecha de la calibración (hoy).</summary>
     public DateTime CalibrationDate => _timeProvider.GetLocalNow().Date;
@@ -189,6 +328,15 @@ public sealed partial class CalibrationWorkspace : ObservableObject
             SelectedPointIndex = 0;
         }
 
+        if (!calibration.SelectedCounters.Contains(_selectedCounter))
+        {
+            _selectedCounter = calibration.SelectedCounters[0];
+            OnPropertyChanged(nameof(SelectedCounter));
+            OnPropertyChanged(nameof(SelectedCounterName));
+        }
+
+        OnPropertyChanged(nameof(Counters));
+        OnPropertyChanged(nameof(HasMultipleCounters));
         Recalculate();
     }
 
@@ -315,14 +463,16 @@ public sealed partial class CalibrationWorkspace : ObservableObject
             return null;
         }
 
-        if (_points.Count <= 1)
+        if (_points.Count <= 1 && !HasMultipleCounters)
         {
             return ErrorMessage;
         }
 
         return string.Join(
             "\n",
-            _points.Where(point => !point.IsValid).Select(point => $"• Punto {point.Number}: {point.ErrorMessage ?? MultiPointCalculation.EngineFailedMessage}"));
+            _calculations.SelectMany(calculation => calculation.Points
+                .Where(point => !point.IsValid)
+                .Select(point => $"• Punto {point.Number}{(HasMultipleCounters ? " (" + CalibrationDocument.CounterName(calculation.Counter) + ")" : string.Empty)}: {point.ErrorMessage ?? MultiPointCalculation.EngineFailedMessage}")));
     }
 
     /// <summary>Vuelve a ejecutar el motor para todos los puntos con los datos actuales.</summary>
@@ -333,10 +483,46 @@ public sealed partial class CalibrationWorkspace : ObservableObject
             return;
         }
 
-        IReadOnlyList<PointCalculation> points = _calculator.CalculateAll(Calibration, Inputs, Library);
-        _points = LibraryWarning is { } warning
-            ? points.Select(point => point.Outcome is { } outcome ? point with { Outcome = outcome with { Warnings = [warning, .. outcome.Warnings] } } : point).ToList()
-            : points;
+        string? warning = LibraryWarning;
+        _calculations = _calculator.CalculateAllCounters(Calibration, Inputs, Library)
+            .Select(calculation => warning is null
+                ? calculation
+                : calculation with
+                {
+                    Points = calculation.Points
+                        .Select(point => point.Outcome is { } outcome ? point with { Outcome = outcome with { Warnings = [warning, .. outcome.Warnings] } } : point)
+                        .ToList(),
+                })
+            .ToList();
+        bool several = _calculations.Count > 1;
+        CounterSummaries = _calculations[0].Points
+            .SelectMany((_, index) => _calculations
+                .Where(calculation => index < calculation.Points.Count)
+                .Select(calculation => PointSummaryRow.From(index, calculation.Points[index], several ? CalibrationDocument.CounterName(calculation.Counter) : null)))
+            .ToList();
+        BuildComparison();
+        ApplyCounter();
+        OnPropertyChanged(nameof(Calculations));
+        OnPropertyChanged(nameof(CounterSummaries));
+        OnPropertyChanged(nameof(Comparison));
+        OnPropertyChanged(nameof(ComparisonRows));
+        OnPropertyChanged(nameof(ComparisonRowDifferences));
+        OnPropertyChanged(nameof(HasComparison));
+        OnPropertyChanged(nameof(ValidationRows));
+        OnPropertyChanged(nameof(ValidationVerdictText));
+        OnPropertyChanged(nameof(SuggestedCorrectionText));
+        OnPropertyChanged(nameof(AllPointsValid));
+
+        // La tabla resumen se acaba de sustituir: se vuelve a indicar la selección para que la vista la recupere.
+        OnPropertyChanged(nameof(SelectedPointIndex));
+        Recalculated?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Pone como resultados por punto los del contador seleccionado.</summary>
+    private void ApplyCounter()
+    {
+        _points = _calculations.FirstOrDefault(calculation => calculation.Counter == _selectedCounter)?.Points
+            ?? (_calculations.Count > 0 ? _calculations[0].Points : []);
         PointSummaries = _points.Select((point, index) => PointSummaryRow.From(index, point)).ToList();
         if (SelectedPointIndex >= _points.Count)
         {
@@ -347,11 +533,44 @@ public sealed partial class CalibrationWorkspace : ObservableObject
         OnPropertyChanged(nameof(Points));
         OnPropertyChanged(nameof(PointSummaries));
         OnPropertyChanged(nameof(HasMultiplePoints));
-        OnPropertyChanged(nameof(AllPointsValid));
+    }
 
-        // La tabla resumen se acaba de sustituir: se vuelve a indicar la selección para que la vista la recupere.
-        OnPropertyChanged(nameof(SelectedPointIndex));
-        Recalculated?.Invoke(this, EventArgs.Empty);
+    private void BuildComparison()
+    {
+        Comparison = Calibration is { Counters: CounterSelection.Both } calibration
+            ? CounterComparison.Build(calibration, _calculations, ValidationTolerancePpm > 0 ? ValidationTolerancePpm : CounterComparison.DefaultTolerancePpm)
+            : null;
+        if (Comparison is not { } comparison)
+        {
+            ComparisonRows = [];
+            ComparisonRowDifferences = [];
+            ValidationRows = [];
+            ValidationVerdictText = string.Empty;
+            SuggestedCorrectionText = string.Empty;
+            return;
+        }
+
+        ComparisonRows = comparison.Points.Select(CounterComparisonRow.From).ToList();
+        ComparisonRowDifferences = comparison.Points.SelectMany(point => point.Rows).ToList();
+        CounterValidationSummary validation = comparison.Validation;
+        ValidationRows =
+        [
+            new("Frecuencia del patrón, FPGA − FCA3100 [ppm]", validation.ReferenceFrequencyPpm.Count, validation.ReferenceFrequencyPpm.Mean, validation.ReferenceFrequencyPpm.StandardDeviation),
+            new("Frecuencia del IBP, FPGA − FCA3100 [ppm]", validation.UnderTestFrequencyPpm.Count, validation.UnderTestFrequencyPpm.Mean, validation.UnderTestFrequencyPpm.StandardDeviation),
+            new("Pulsos del patrón, diferencia [%]", validation.ReferencePulsesPercent.Count, validation.ReferencePulsesPercent.Mean, validation.ReferencePulsesPercent.StandardDeviation),
+            new("Pulsos del IBP, diferencia [%]", validation.UnderTestPulsesPercent.Count, validation.UnderTestPulsesPercent.Mean, validation.UnderTestPulsesPercent.StandardDeviation),
+            new("Diferencia de arranque [ms]", validation.StartSkewMilliseconds.Count, validation.StartSkewMilliseconds.Mean, validation.StartSkewMilliseconds.StandardDeviation),
+        ];
+        string tolerance = validation.TolerancePpm.ToString("0.##", CultureInfo.CurrentCulture);
+        ValidationVerdictText = validation.WithinTolerance switch
+        {
+            true => $"Cumple: la media de la diferencia de frecuencia está dentro de ±{tolerance} ppm en el patrón y en el IBP.",
+            false => $"No cumple: la media de la diferencia de frecuencia supera ±{tolerance} ppm en el patrón o en el IBP.",
+            _ => "Sin filas medidas a la vez con los dos contadores: no hay validación.",
+        };
+        SuggestedCorrectionText = validation.SuggestedCorrectionPpm is { } suggested
+            ? string.Create(CultureInfo.CurrentCulture, $"Corrección sugerida para el FPGA: {suggested:0.0} ppm. Es orientativa: si la quieres usar, escríbela a mano en «Conexión contador FPGA» y vuelve a medir.")
+            : string.Empty;
     }
 
     private void ApplySelection()

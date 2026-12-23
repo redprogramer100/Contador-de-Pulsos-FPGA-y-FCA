@@ -68,6 +68,9 @@ public sealed class WindowService : IWindowService
     public void ShowFca3100ConnectionDialog() => ShowDialog(new Fca3100ConnectionDialog(), Resolve<Fca3100ConnectionViewModel>());
 
     /// <inheritdoc />
+    public void ShowFpgaConnectionDialog() => ShowDialog(new FpgaConnectionDialog(), Resolve<FpgaConnectionViewModel>());
+
+    /// <inheritdoc />
     public void ShowInstrumentLibraryDialog()
     {
         InstrumentLibraryViewModel viewModel = Resolve<InstrumentLibraryViewModel>();

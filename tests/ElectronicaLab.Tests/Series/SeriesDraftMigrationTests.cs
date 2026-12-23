@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Desktop.ViewModels.Wizard;
 using ElectronicaLab.Infrastructure.Options;
@@ -60,14 +61,14 @@ public sealed class SeriesDraftMigrationTests : IDisposable
         Assert.Equal(5, point.Rows.Count);
 
         // Filas medidas: idénticas campo a campo (pulsos, tiempo real, frecuencias, cálculos y T/P escritas a mano).
-        Assert.Equal(legacy.Rows[0], point.Rows[0]);
-        Assert.Equal(legacy.Rows[1], point.Rows[1]);
+        Assert.Equal(legacy.Rows[0], point.Rows[0].ToSeriesRow(CounterKind.Fca3100));
+        Assert.Equal(legacy.Rows[1], point.Rows[1].ToSeriesRow(CounterKind.Fca3100));
         Assert.Null(point.Rows[1].UnderTestPressureKilopascal);
 
         // La fila inválida (falla de cable) vuelve a quedar pendiente, como hacía el formato 1 al recuperar.
         Assert.Equal(SeriesRowStatus.Invalid, legacy.Rows[2].Status);
-        Assert.Equal(SeriesRowStatus.Pending, point.Rows[2].Status);
-        Assert.Null(point.Rows[2].Note);
+        Assert.Equal(SeriesRowStatus.Pending, point.Rows[2].Fca().Status);
+        Assert.Null(point.Rows[2].Fca().Note);
         Assert.Equal([1, 2, 3, 4, 5], point.Rows.Select(row => row.Number));
     }
 
@@ -83,7 +84,7 @@ public sealed class SeriesDraftMigrationTests : IDisposable
         // Assert
         FlowPointDocument point = Assert.Single(loaded!.Points);
         Assert.True(point.IsFinished);
-        Assert.Equal(legacy.Rows, point.Rows);
+        Assert.Equal(legacy.Rows, point.Rows.Select(row => row.Fca()));
         Assert.Equal(4, point.CompletedRows.Count());
         Assert.Empty(CalibrationCompletionValidator.Validate(loaded));
     }
@@ -179,9 +180,9 @@ public sealed class SeriesDraftMigrationTests : IDisposable
         var calibration = new CalibrationDocument(
             series.Settings,
             [
-                new FlowPointDocument(series.Rows, true, 998.1, new AmbientReading(18, 50, 654), new AmbientReading(18.5, 49, 653.8)),
-                new FlowPointDocument(series.Rows, true, 998.3),
-                new FlowPointDocument([SeriesTestData.PendingRow(1), SeriesTestData.PendingRow(2)], false),
+                FlowPointDocument.FromSeriesRows(series.Rows, true, 998.1, new AmbientReading(18, 50, 654), new AmbientReading(18.5, 49, 653.8)),
+                FlowPointDocument.FromSeriesRows(series.Rows, true, 998.3),
+                FlowPointDocument.FromSeriesRows([SeriesTestData.PendingRow(1), SeriesTestData.PendingRow(2)], false),
             ]);
 
         // Act
@@ -204,7 +205,7 @@ public sealed class SeriesDraftMigrationTests : IDisposable
     {
         // Arrange
         SeriesDocument series = SeriesTestData.Completed(rows: 1);
-        var calibration = new CalibrationDocument(series.Settings, Enumerable.Range(0, 11).Select(_ => new FlowPointDocument(series.Rows, true)).ToList());
+        var calibration = new CalibrationDocument(series.Settings, Enumerable.Range(0, 11).Select(_ => FlowPointDocument.FromSeriesRows(series.Rows, true)).ToList());
         await _store.SaveAsync(calibration);
 
         // Act

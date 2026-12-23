@@ -150,54 +150,50 @@ public sealed class MultiCounterRowAcquirerTests
         Assert.Equal(-2.5, MultiCounterRowAcquirer.StartSkewMilliseconds(clock, TimeSpan.FromMilliseconds(10).Ticks, TimeSpan.FromMilliseconds(7.5).Ticks), 9);
     }
 
-    // ---------- Un solo FCA3100: misma secuencia que hoy ----------
+    // ---------- Un solo FCA3100: la secuencia de siempre (el antiguo Fca3100RowAcquirer se retiró) ----------
 
     [Fact]
-    public async Task SingleFca3100_SendsExactlyTheSameScpiAsTheCurrentAcquirer_AndSameData()
+    public async Task SingleFca3100_OpensCountsAndClosesTheGate_ThenMeasuresFrequency()
     {
-        (Fca3100Client oldClient, SimulatedFca3100TransportFactory oldFactory, ManualTimeProvider oldClock) = await ArmedFcaAsync();
-        (Fca3100Client newClient, SimulatedFca3100TransportFactory newFactory, ManualTimeProvider newClock) = await ArmedFcaAsync();
-        using (oldClient)
-        using (newClient)
+        (Fca3100Client client, SimulatedFca3100TransportFactory factory, ManualTimeProvider clock) = await ArmedFcaAsync();
+        using (client)
         {
-            oldFactory.LastOpened!.Received.Clear();
-            newFactory.LastOpened!.Received.Clear();
-            var oldProgress = new List<RowProgress>();
-            var newProgress = new List<RowProgress>();
+            factory.LastOpened!.Received.Clear();
+            var progress = new List<RowProgress>();
+            var acquirer = new MultiCounterRowAcquirer([new Fca3100PulseCounter(client, client, clock)], clock);
 
-            RowAcquisition expected = await new Fca3100RowAcquirer(oldClient, oldClock).AcquireAsync(Gate, oldProgress.Add, CancellationToken.None);
-            var acquirer = new MultiCounterRowAcquirer([new Fca3100PulseCounter(newClient, newClient, newClock)], newClock);
-            MultiCounterRowAcquisition row = await acquirer.AcquireAsync([CounterKind.Fca3100], Gate, item => newProgress.Add(item.Progress), CancellationToken.None);
+            MultiCounterRowAcquisition row = await acquirer.AcquireAsync([CounterKind.Fca3100], Gate, item => progress.Add(item.Progress), CancellationToken.None);
 
-            Assert.Equal(oldFactory.LastOpened.Received, newFactory.LastOpened.Received);
-            Assert.Equal(expected, row.Outcomes.Single().Acquisition);
-            Assert.Equal(oldProgress, newProgress);
+            List<string> sent = factory.LastOpened.Received;
+            int open = sent.IndexOf("TOT:GATE ON");
+            int close = open < 0 ? -1 : sent.IndexOf("TOT:GATE OFF", open);
+            Assert.True(open >= 0 && close > open, string.Join(" | ", sent));
+            Assert.Contains(sent.Skip(close), command => command.StartsWith("FETC:ARR?", StringComparison.Ordinal));
+            RowAcquisition acquisition = row.Outcomes.Single().Acquisition!;
+            Assert.Equal((long)(250 * Gate.TotalSeconds), acquisition.ReferencePulses);
+            Assert.Equal((long)(252 * Gate.TotalSeconds), acquisition.UnderTestPulses);
+            Assert.Equal(250, acquisition.ReferenceFrequencyHz!.Value, 6);
+            Assert.Equal(252, acquisition.UnderTestFrequencyHz!.Value, 6);
+            Assert.NotEmpty(progress);
             Assert.Null(row.StartSkewMilliseconds);
-            Assert.Equal(InstrumentConnectionState.Armed, newClient.State);
+            Assert.Equal(InstrumentConnectionState.Armed, client.State);
         }
     }
 
     [Fact]
-    public async Task SingleFca3100_Stop_SameCommandsAsTheCurrentAcquirer()
+    public async Task SingleFca3100_Stop_ClosesTheGateAndKeepsTheCounterArmed()
     {
-        (Fca3100Client oldClient, SimulatedFca3100TransportFactory oldFactory, ManualTimeProvider oldClock) = await ArmedFcaAsync();
-        (Fca3100Client newClient, SimulatedFca3100TransportFactory newFactory, ManualTimeProvider newClock) = await ArmedFcaAsync();
-        using (oldClient)
-        using (newClient)
+        (Fca3100Client client, SimulatedFca3100TransportFactory factory, ManualTimeProvider clock) = await ArmedFcaAsync();
+        using (client)
         {
-            oldFactory.LastOpened!.Received.Clear();
-            newFactory.LastOpened!.Received.Clear();
-            using var stopOld = new CancellationTokenSource();
-            using var stopNew = new CancellationTokenSource();
+            using var stop = new CancellationTokenSource();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                new Fca3100RowAcquirer(oldClient, oldClock).AcquireAsync(TimeSpan.FromSeconds(10), _ => stopOld.Cancel(), stopOld.Token));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                new MultiCounterRowAcquirer([new Fca3100PulseCounter(newClient, newClient, newClock)], newClock)
-                    .AcquireAsync([CounterKind.Fca3100], TimeSpan.FromSeconds(10), _ => stopNew.Cancel(), stopNew.Token));
+                new MultiCounterRowAcquirer([new Fca3100PulseCounter(client, client, clock)], clock)
+                    .AcquireAsync([CounterKind.Fca3100], TimeSpan.FromSeconds(10), _ => stop.Cancel(), stop.Token));
 
-            Assert.Equal(oldFactory.LastOpened.Received, newFactory.LastOpened.Received);
-            Assert.False(newFactory.LastOpened.IsGateOpen);
+            Assert.False(factory.LastOpened!.IsGateOpen);
+            Assert.Equal(InstrumentConnectionState.Armed, client.State);
         }
     }
 

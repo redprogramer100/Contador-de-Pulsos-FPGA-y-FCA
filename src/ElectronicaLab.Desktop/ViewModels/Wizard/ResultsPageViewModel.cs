@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 
 namespace ElectronicaLab.Desktop.ViewModels.Wizard;
@@ -38,6 +39,28 @@ public sealed partial class ResultsPageViewModel : ObservableObject, IDisposable
 
     /// <summary><c>true</c> si hay más de un punto de caudal.</summary>
     public bool HasMultiplePoints => Workspace.HasMultiplePoints;
+
+    /// <summary><c>true</c> con «Ambos»: la página muestra el selector de contador, el resumen por contador y la tabla de diferencias.</summary>
+    public bool HasMultipleCounters => Workspace.HasMultipleCounters;
+
+    /// <summary>Contadores de la calibración (opciones del selector).</summary>
+    public IReadOnlyList<CounterKind> Counters => Workspace.Counters;
+
+    /// <summary>Contador cuyo detalle se muestra; compartido entre las páginas 2 y 3.</summary>
+    public CounterKind SelectedCounter
+    {
+        get => Workspace.SelectedCounter;
+        set => Workspace.SelectedCounter = value;
+    }
+
+    /// <summary>Resumen por punto y contador (MF ± U y E ± U de cada contador).</summary>
+    public IReadOnlyList<PointSummaryRow> CounterSummaries => Workspace.CounterSummaries;
+
+    /// <summary>Tabla de diferencias entre contadores por punto (pulsos, frecuencia en ppm, MF y E).</summary>
+    public IReadOnlyList<CounterComparisonRow> ComparisonRows => Workspace.ComparisonRows;
+
+    /// <summary><c>true</c> si hay comparación entre contadores.</summary>
+    public bool HasComparison => Workspace.HasComparison;
 
     /// <summary>Punto cuyo detalle se muestra (índice en <see cref="PointSummaries"/>); compartido con la página 3.</summary>
     public int SelectedPointIndex
@@ -114,6 +137,12 @@ public sealed partial class ResultsPageViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(PointSummaries));
         OnPropertyChanged(nameof(HasMultiplePoints));
+        OnPropertyChanged(nameof(HasMultipleCounters));
+        OnPropertyChanged(nameof(Counters));
+        OnPropertyChanged(nameof(SelectedCounter));
+        OnPropertyChanged(nameof(CounterSummaries));
+        OnPropertyChanged(nameof(ComparisonRows));
+        OnPropertyChanged(nameof(HasComparison));
         OnPropertyChanged(nameof(SelectedPointIndex));
         OnPropertyChanged(nameof(SelectedPointTitle));
         OnPropertyChanged(nameof(Outcome));

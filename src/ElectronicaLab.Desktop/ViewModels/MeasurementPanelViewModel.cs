@@ -132,6 +132,9 @@ public sealed partial class MeasurementPanelViewModel : ObservableObject, IDispo
     [RelayCommand]
     private Task OpenFca3100Connection() => Wizard.Acquisition.OpenInstrumentSettingsCommand.ExecuteAsync(null);
 
+    [RelayCommand]
+    private void OpenFpgaConnection() => Wizard.Acquisition.OpenFpgaSettingsCommand.Execute(null);
+
     /// <summary>
     /// Abre «Configuración de patrones». Al guardar allí, el asistente recarga la biblioteca y recalcula los pasos 2 y 3
     /// (aviso <c>IInstrumentLibraryService.LibraryChanged</c>); las filas medidas no cambian.

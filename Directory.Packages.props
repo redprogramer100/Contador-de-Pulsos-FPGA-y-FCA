@@ -22,6 +22,10 @@
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <!-- Exportación a Excel (.xlsx). Licencia MIT. Misma versión que usa FlujoCal (verificada el 2026-11-11). -->
     <PackageVersion Include="ClosedXML" Version="0.105.1" />
+    <!-- Gráficas nativas de Excel en la exportación (ADR 0012, opción C.1). Licencia MIT. Fijado a 3.1.1, la misma versión
+         que ya trae ClosedXML 0.105.1 como dependencia ([3.1.1, 4.0.0)): otra versión provocaría NU1605 o cambiaría la que
+         usa ClosedXML. Subirlo solo junto con ClosedXML. -->
+    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.1.1" />
     <!-- Puerto serie del contador FPGA (ADR 0012). Paquete oficial de Microsoft, licencia MIT. Línea 8.0.x verificada con
          `dotnet package search System.IO.Ports` el 2026-12-22 (8.0.0 es la única 8.0.x publicada). -->
     <PackageVersion Include="System.IO.Ports" Version="8.0.0" />

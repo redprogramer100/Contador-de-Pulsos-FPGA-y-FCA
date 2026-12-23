@@ -2,6 +2,7 @@ using ElectronicaLab.Application.Accounts;
 using ElectronicaLab.Application.Authentication;
 using ElectronicaLab.Application.Email;
 using ElectronicaLab.Application.InstrumentLibrary;
+using ElectronicaLab.Application.Instruments;
 using ElectronicaLab.Application.Measurement;
 using ElectronicaLab.Application.PasswordReset;
 using ElectronicaLab.Application.Security;
@@ -41,12 +42,11 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton<IPasswordResetService, PasswordResetService>();
         services.AddSingleton<ICalibrationService, CalibrationService>();
 
-        // Asistente de calibración por pasos: adquisición de filas con el FCA3100 y motor de cálculo (ADR 0009).
-        services.AddSingleton<IRowAcquirer, Fca3100RowAcquirer>();
-
-        // Dos contadores (ADR 0012): orquestador de una fila con uno o varios IPulseCounter. Los adaptadores
-        // (Fca3100PulseCounter, FpgaPulseCounter) los registra Infrastructure junto a su cliente.
+        // Asistente de calibración por pasos (ADR 0009 y 0012): cada fila la mide el orquestador con uno o dos
+        // IPulseCounter (los adaptadores Fca3100PulseCounter y FpgaPulseCounter los registra Infrastructure junto a su
+        // cliente) y la calcula el motor.
         services.AddSingleton<IMultiCounterRowAcquirer, MultiCounterRowAcquirer>();
+        services.AddSingleton<IInstrumentSettingsAudit, InstrumentSettingsAudit>();
         services.AddSingleton<ICalibrationCalculator, CalibrationCalculator>();
         services.AddSingleton<ICalibrationPointAudit, CalibrationPointAudit>();
 

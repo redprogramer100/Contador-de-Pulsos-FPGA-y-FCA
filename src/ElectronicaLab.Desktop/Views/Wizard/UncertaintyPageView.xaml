@@ -137,32 +137,71 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" MinHeight="120" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Resumen por punto: elige el punto cuyo resultado, presupuesto y ambiente se muestran (selección compartida con el paso 2) -->
-            <StackPanel Grid.Row="0" Margin="0,0,0,12" Style="{StaticResource MultiPointOnly}">
+        <StackPanel Grid.Row="0">
+            <!-- Con «Ambos» (ADR 0012; vista mínima, la pule el diseñador): contador del detalle, MF ± U y E ± U de cada contador y diferencias. -->
+            <StackPanel Margin="0,12,0,0" Visibility="{Binding HasMultipleCounters, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <DockPanel Margin="2,0,2,6">
-                    <TextBlock DockPanel.Dock="Right" Text="Elige un punto (clic o ↑ ↓)" Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Bottom" />
-                    <TextBlock Text="RESUMEN POR PUNTO DE CAUDAL" Style="{StaticResource Style.Text.Overline}" VerticalAlignment="Bottom" />
+                    <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Counters}" SelectedItem="{Binding SelectedCounter, Mode=TwoWay}" MinWidth="160"
+                              AutomationProperties.AutomationId="UncertaintyCounterSelector" AutomationProperties.Name="Contador del detalle" />
+                    <TextBlock Text="RESULTADOS POR CONTADOR" Style="{StaticResource Style.Text.Overline}" VerticalAlignment="Bottom" />
                 </DockPanel>
-                <!-- Anchos fijos y una última columna * con mínimo (no se colapsan); con más de 3 puntos desplaza en vertical -->
-                <DataGrid ItemsSource="{Binding PointSummaries}" SelectedIndex="{Binding SelectedPointIndex, Mode=TwoWay}" IsReadOnly="True" SelectionMode="Single"
-                          RowStyle="{StaticResource Style.DataGridRow.PointSummary}" MinRowHeight="30" MaxHeight="140"
-                          AutomationProperties.AutomationId="UncertaintyPointSummaryGrid" AutomationProperties.Name="Resumen por punto de caudal"
-                          AutomationProperties.HelpText="Un renglón por punto. El renglón elegido es el punto cuyo resultado y presupuesto se muestran.">
+                <DataGrid ItemsSource="{Binding CounterSummaries}" IsReadOnly="True" MinRowHeight="28" MaxHeight="200" AutoGenerateColumns="False"
+                          AutomationProperties.AutomationId="UncertaintyCounterSummaryGrid" AutomationProperties.Name="Resultados por punto y contador">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Punto" Width="82" CellTemplate="{StaticResource Template.PointSummary.NumberCell}" />
-                        <DataGridTextColumn Header="Caudal IBP [L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="80" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="MF" Binding="{Binding MeterFactor, StringFormat=0.00000}" Width="74" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="U(MF)" Binding="{Binding MeterFactorUncertainty, StringFormat=0.00000}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="Error E [%]" Binding="{Binding ErrorPercent, StringFormat=+0.000;-0.000;0.000}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="U(E) [%]" Binding="{Binding ErrorUncertaintyPercentPoints, StringFormat=0.000}" Width="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="KF corregido [pulsos/L]" Binding="{Binding CorrectedKFactor, StringFormat=0.0000}" Width="86" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="U [%]" Binding="{Binding UncertaintyPercent, StringFormat=0.000}" Width="56" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTemplateColumn Header="Estado" Width="*" MinWidth="108" CellTemplate="{StaticResource Template.PointSummary.StatusCell}" />
+                        <DataGridTextColumn Header="Punto" Binding="{Binding Number}" Width="56" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Contador" Binding="{Binding CounterName}" Width="120" />
+                        <DataGridTextColumn Header="Caudal IBP [L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="96" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="MF" Binding="{Binding MeterFactor, StringFormat=0.00000}" Width="88" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="U(MF)" Binding="{Binding MeterFactorUncertainty, StringFormat=0.00000}" Width="84" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Error E [%]" Binding="{Binding ErrorPercent, StringFormat=+0.000;-0.000;0.000}" Width="84" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="U(E) [%]" Binding="{Binding ErrorUncertaintyPercentPoints, StringFormat=0.000}" Width="78" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Estado" Binding="{Binding StatusText}" Width="*" MinWidth="120" />
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Text="DIFERENCIAS ENTRE CONTADORES (FPGA − FCA3100)" Style="{StaticResource Style.Text.Overline}" Margin="2,10,2,6" />
+                <DataGrid ItemsSource="{Binding ComparisonRows}" IsReadOnly="True" MinRowHeight="28" MaxHeight="170" AutoGenerateColumns="False"
+                          AutomationProperties.AutomationId="UncertaintyComparisonGrid" AutomationProperties.Name="Diferencias entre contadores por punto">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Punto" Binding="{Binding Number}" Width="56" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Δ pulsos patrón [%]" Binding="{Binding ReferencePulsesPercent, StringFormat=0.0000}" Width="96" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Δ pulsos IBP [%]" Binding="{Binding UnderTestPulsesPercent, StringFormat=0.0000}" Width="96" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Δ f patrón [ppm]" Binding="{Binding ReferenceFrequencyPpm, StringFormat=0.0}" Width="90" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Δ f IBP [ppm]" Binding="{Binding UnderTestFrequencyPpm, StringFormat=0.0}" Width="90" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Δ MF" Binding="{Binding MeterFactorDifference, StringFormat=0.00000}" Width="84" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Δ E [puntos %]" Binding="{Binding ErrorDifference, StringFormat=+0.000;-0.000;0.000}" Width="90" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Filas comparadas" Binding="{Binding ComparedRows}" Width="80" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="No simultáneas" Binding="{Binding NonSimultaneousRows}" Width="*" MinWidth="80" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
                     </DataGrid.Columns>
                 </DataGrid>
             </StackPanel>
+                <StackPanel Margin="0,0,0,12" Style="{StaticResource MultiPointOnly}">
+                    <DockPanel Margin="2,0,2,6">
+                        <TextBlock DockPanel.Dock="Right" Text="Elige un punto (clic o ↑ ↓)" Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Bottom" />
+                        <TextBlock Text="RESUMEN POR PUNTO DE CAUDAL" Style="{StaticResource Style.Text.Overline}" VerticalAlignment="Bottom" />
+                    </DockPanel>
+                    <!-- Anchos fijos y una última columna * con mínimo (no se colapsan); con más de 3 puntos desplaza en vertical -->
+                    <DataGrid ItemsSource="{Binding PointSummaries}" SelectedIndex="{Binding SelectedPointIndex, Mode=TwoWay}" IsReadOnly="True" SelectionMode="Single"
+                              RowStyle="{StaticResource Style.DataGridRow.PointSummary}" MinRowHeight="30" MaxHeight="140"
+                              AutomationProperties.AutomationId="UncertaintyPointSummaryGrid" AutomationProperties.Name="Resumen por punto de caudal"
+                              AutomationProperties.HelpText="Un renglón por punto. El renglón elegido es el punto cuyo resultado y presupuesto se muestran.">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Punto" Width="82" CellTemplate="{StaticResource Template.PointSummary.NumberCell}" />
+                            <DataGridTextColumn Header="Caudal IBP [L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="80" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="MF" Binding="{Binding MeterFactor, StringFormat=0.00000}" Width="74" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="U(MF)" Binding="{Binding MeterFactorUncertainty, StringFormat=0.00000}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="Error E [%]" Binding="{Binding ErrorPercent, StringFormat=+0.000;-0.000;0.000}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="U(E) [%]" Binding="{Binding ErrorUncertaintyPercentPoints, StringFormat=0.000}" Width="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="KF corregido [pulsos/L]" Binding="{Binding CorrectedKFactor, StringFormat=0.0000}" Width="86" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="U [%]" Binding="{Binding UncertaintyPercent, StringFormat=0.000}" Width="56" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTemplateColumn Header="Estado" Width="*" MinWidth="108" CellTemplate="{StaticResource Template.PointSummary.StatusCell}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+        </StackPanel>
 
             <!-- Resultado del punto elegido con sus totales (uc, k, U) en la misma tarjeta -->
             <Border Grid.Row="1" Style="{StaticResource Style.Card}" Padding="18,12">
@@ -302,6 +341,26 @@
                     </DockPanel>
                 </Border>
             </Grid>
+
+            <!-- Validación FPGA frente al FCA3100: información secundaria, al final y plegada (ADR 0012). -->
+            <Expander Grid.Row="5" Header="Validación del contador FPGA frente al FCA3100 (información secundaria)" IsExpanded="False" Margin="0,12,0,0"
+                      Visibility="{Binding HasComparison, Converter={StaticResource BooleanToVisibilityConverter}}"
+                      AutomationProperties.AutomationId="ValidationExpander">
+                <StackPanel Margin="4,8,4,4">
+                    <DataGrid ItemsSource="{Binding ValidationRows}" IsReadOnly="True" AutoGenerateColumns="False" MinRowHeight="26"
+                              AutomationProperties.AutomationId="ValidationGrid" AutomationProperties.Name="Validación del contador FPGA">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Magnitud" Binding="{Binding Quantity}" Width="*" MinWidth="220" />
+                            <DataGridTextColumn Header="Filas" Binding="{Binding Count}" Width="56" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="Media" Binding="{Binding Mean, StringFormat=0.000}" Width="90" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="Desviación" Binding="{Binding StandardDeviation, StringFormat=0.000}" Width="90" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="{Binding ValidationVerdictText}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.AutomationId="ValidationVerdict" />
+                    <TextBlock Text="{Binding SuggestedCorrectionText}" TextWrapping="Wrap" Style="{StaticResource Style.Text.Caption}" Margin="0,4,0,0"
+                               AutomationProperties.AutomationId="SuggestedCorrection" />
+                </StackPanel>
+            </Expander>
         </Grid>
     </Grid>
 </UserControl>

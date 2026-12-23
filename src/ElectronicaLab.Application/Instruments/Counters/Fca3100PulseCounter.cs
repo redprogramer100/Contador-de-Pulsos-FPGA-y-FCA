@@ -2,7 +2,7 @@ namespace ElectronicaLab.Application.Instruments.Counters;
 
 /// <summary>
 /// El FCA3100 visto como <see cref="IPulseCounter"/> (ADR 0012). Hace la misma secuencia SCPI que
-/// <see cref="Series.Fca3100RowAcquirer"/>, partida en fases: preparar = volver a armar en totalizado A+B con los registros
+/// la versión anterior de un solo contador, partida en fases: preparar = volver a armar en totalizado A+B con los registros
 /// a cero; abrir = solo <c>TOT:GATE ON</c>; terminar = esperar T desde la apertura (reloj del PC) y <c>TOT:GATE OFF</c> con
 /// la lectura final; frecuencias = A y después B. El tiempo de compuerta lo mide el PC (sin corrección ppm).
 /// </summary>

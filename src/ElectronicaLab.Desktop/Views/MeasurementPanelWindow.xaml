@@ -110,6 +110,9 @@
                     <Button Content="Conexión FCA3100" Style="{StaticResource Style.Button.Nav}" Command="{Binding OpenFca3100ConnectionCommand}" AutomationProperties.AutomationId="SidebarFca3100Button"
                             behaviors:FieldAssist.Icon="{StaticResource Icon.Pulse}"
                             ToolTip="Conectar el contador Tektronix FCA3100 por USB y dejarlo listo para contar pulsos o medir frecuencia" />
+                    <Button Content="Conexión contador FPGA" Style="{StaticResource Style.Button.Nav}" Command="{Binding OpenFpgaConnectionCommand}" AutomationProperties.AutomationId="SidebarFpgaButton"
+                            behaviors:FieldAssist.Icon="{StaticResource Icon.Pulse}"
+                            ToolTip="Conectar el contador FPGA por USB (puerto serie), revisar modo AUTO y alarmas y fijar el factor de corrección en ppm" />
                     <Button Content="Configuración de patrones" Style="{StaticResource Style.Button.Nav}" Command="{Binding OpenInstrumentLibraryCommand}"
                             AutomationProperties.AutomationId="SidebarInstrumentLibraryButton"
                             behaviors:FieldAssist.Icon="{StaticResource Icon.Tune}"

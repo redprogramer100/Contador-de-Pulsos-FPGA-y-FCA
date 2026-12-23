@@ -286,7 +286,7 @@ public sealed record ScpiLogEntry(DateTimeOffset Timestamp, ScpiDirection Direct
 
 /// <summary>
 /// Cliente del contador Tektronix FCA3100 (USBTMC/VISA, SCPI). Serializa las operaciones: nunca hay dos comandos a la vez.
-/// El asistente de calibración lo usa a través de <c>Fca3100RowAcquirer</c> (una fila = un ciclo de compuerta).
+/// El asistente de calibración lo usa a través de <c>Fca3100PulseCounter</c> y del orquestador de filas (ADR 0012).
 /// </summary>
 public interface IFca3100Client : IAsyncDisposable, IDisposable
 {

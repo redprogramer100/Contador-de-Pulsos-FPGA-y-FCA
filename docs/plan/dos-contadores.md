@@ -397,6 +397,82 @@ Sugerencias para el VM: «Lectura de prueba» = `IPulseCounter` del FPGA con `Pr
    --include-transitive`: limpio.
 8. El bucle en vivo redondea hacia arriba las esperas de menos de 1 ms (`Task.Delay` trunca a ms y volvería sin esperar).
 
-### 14.5 Pendiente del programador / diseñador
+### 14.5 Pendiente del programador / diseñador (hecho: ver §15)
 ViewModels (§9), borrador v3 y migración (§4), cálculo por contador y comparación (§8), exportación (§7),
 `App.ShutdownAsync`, auditoría `InstrumentSettingsChanged`, retirar `IRowAcquirer` cuando el VM use el orquestador.
+
+## 15. Hecho por csharp-wpf-developer (2026-12-23): contrato final de ViewModels para el diseñador
+Las vistas tienen ya una versión **mínima funcional** de cada cosa nueva (sin estilo fino). El diseñador puede
+rehacerlas, siempre que mantenga los bindings y los AutomationId de abajo, porque las pruebas y QA los usan.
+
+### 15.1 Paso 1 — `AcquisitionPageViewModel`
+| Miembro | Tipo | Uso |
+|---|---|---|
+| `CounterOptions` | `IReadOnlyList<CounterOption>` (estático; `Value`, `Label`) | ComboBox «Contador» (`DisplayMemberPath=Label`, `SelectedValuePath=Value`) |
+| `SelectedCounterSelection` | `CounterSelection` (Fca3100 / Fpga / Both) | Se ignora si `IsCounterSelectionLocked` |
+| `IsCounterSelectionLocked` | `bool` | `true` en cuanto hay una lectura medida (como el resto de ajustes); se libera con «Restablecer todo» |
+| `UsesFca3100`, `UsesFpga`, `UsesBothCounters` | `bool` | Visibilidad del bloque FCA3100, del bloque FPGA y de las columnas FPGA de la tabla |
+| `Fca3100StatusText`, `FpgaStatusText` | `string` | Chips de estado (motivo si no está listo: MANUAL, alarma, desconectado) |
+| `LastStartSkewText` | `string?` | «Diferencia de arranque de la última fila: 3,4 ms»; `null` → oculto |
+| `OpenFpgaSettingsCommand` | `IRelayCommand` | Abre `FpgaConnectionDialog` |
+| `ValidationTolerancePpm` | `double` | Tolerancia del FPGA (50 ppm si no está conectado); la usa el asistente |
+
+`SeriesRowViewModel` (filas de la tabla): las propiedades de siempre (`ReferencePulses`, `UnderTestFlow`, `GateSeconds`,
+`Computed`, `ProgressPercent`, `StatusText`, T/P manuales…) son las del contador **principal** (FCA3100, o el FPGA si es
+el único). Además: `Readings`, `Fca3100Reading`, `FpgaReading` (`CounterReadingViewModel`: `ReferencePulses`,
+`UnderTestPulses`, `ReferenceFlow`, `UnderTestFlow`, `GateSeconds`, `RawGateSeconds`, `TimeBaseCorrectionPpm`,
+`StatusText`, `IsCompleted`, `IsRunning`, `IsInvalid`, `ProgressPercent`, `ProgressText`), `StartSkewMilliseconds`,
+`StartSkewText`, `IsSimultaneous`, `IsNonSimultaneous`, `SeriesRowViewModel.NonSimultaneousToolTip` (const),
+`PendingCounters`. `StatusText` dice «Falta Contador FPGA» en una fila con una sola lectura.
+`FlowPointViewModel.CompletedByCounterText` resume lo medido por contador.
+
+AutomationId: `CounterSelection`, `FpgaCounterStatus`, `FpgaSettingsButton`, `LastStartSkew`, `FpgaReadingState`
+(celda de estado FPGA con «No simultánea»), y los de siempre (`SeriesGrid`, `StartButton`, …).
+
+### 15.2 Diálogo «Conexión contador FPGA» — `FpgaConnectionViewModel`
+Propiedades: `Ports` (`SerialPortCandidate`; nunca COM11), `SelectedPort`, `State`, `StateText`, `IsConnected`,
+`IsSimulated`, `IsBusy`, `BusyText`, `IdentityText`, `ModeText` (avisa «MANUAL»), `HasAlarms`, `AlarmsText`,
+`CorrectionPpmText` (admite negativos), `ToleranceText`, `ReferenceFilterText`, `UnderTestFilterText`,
+`FrequencyGateText`, `TestResultText`, `InfoMessage`, `ErrorMessage`, `WarningMessage`, `Log`.
+Comandos: `LoadCommand` (al abrir), `RefreshPortsCommand`, `ConnectCommand`, `DisconnectCommand`, `SaveSettingsCommand`
+(aplica si está conectado, guarda `fpga.json` y audita `InstrumentSettingsChanged`), `ReadStatusCommand`,
+`ClearAlarmsCommand`, `TestReadCommand` (compuerta de 1 s), `CancelCommand`, `CloseCommand`.
+AutomationId: `FpgaConnectionDialog`, `FpgaPortCombo`, `FpgaRefreshPortsButton`, `FpgaConnectButton`,
+`FpgaDisconnectButton`, `FpgaStateText`, `FpgaIdentityText`, `FpgaModeText`, `FpgaAlarmsText`, `FpgaReadStatusButton`,
+`FpgaClearAlarmsButton`, `FpgaCorrectionPpm`, `FpgaReferenceFilter`, `FpgaUnderTestFilter`, `FpgaFrequencyGate`,
+`FpgaTolerancePpm`, `FpgaSaveSettingsButton`, `FpgaTestReadButton`, `FpgaTestResult`, `FpgaLog`, `FpgaInfoMessage`,
+`FpgaErrorMessage`, `FpgaCancelButton`, `FpgaCloseButton`, `FpgaSimulatedNotice`. Barra lateral: `SidebarFpgaButton`
+(`MeasurementPanelViewModel.OpenFpgaConnectionCommand`).
+
+### 15.3 Pasos 2 y 3 — `ResultsPageViewModel` / `UncertaintyPageViewModel` (vía `CalibrationWorkspace`)
+| Miembro | Tipo | Uso |
+|---|---|---|
+| `HasMultipleCounters` | `bool` | Muestra la sección «RESULTADOS POR CONTADOR» |
+| `Counters` | `IReadOnlyList<CounterKind>` | Opciones del selector «Ver detalle de» (hoy muestra el nombre del enum; refinar con un conversor) |
+| `SelectedCounter` | `CounterKind` | Cambia `Outcome`, la tabla de filas y el presupuesto; compartido entre pasos 2 y 3 |
+| `CounterSummaries` | `IReadOnlyList<PointSummaryRow>` | Un renglón por punto y contador (`CounterName`, MF ± U, E ± U, estado) |
+| `HasComparison` | `bool` | Solo con «Ambos» |
+| `ComparisonRows` | `IReadOnlyList<CounterComparisonRow>` | MF/E por contador y diferencias, pulsos %, frecuencia ppm, filas comparadas / no simultáneas |
+| `ComparisonRowDifferences` (paso 3) | `IReadOnlyList<CounterRowDifference>` | Detalle fila a fila (para el expansor) |
+| `ValidationRows` (paso 3) | `IReadOnlyList<ValidationRow>` | ppm medios y desviación (patrón, IBP), pulsos %, diferencia de arranque |
+| `ValidationVerdictText`, `SuggestedCorrectionText` (paso 3) | `string` | «Cumple / no cumple ±50 ppm», «Corrección sugerida: −16,0 ppm (se aplica en Conexión contador FPGA)» |
+
+AutomationId: `ResultsCounterSelector`, `ResultsCounterSummaryGrid`, `ResultsComparisonGrid`,
+`UncertaintyCounterSelector`, `UncertaintyCounterSummaryGrid`, `UncertaintyComparisonGrid`, `ValidationExpander`
+(cerrado por defecto), `ValidationGrid`, `ValidationVerdict`, `SuggestedCorrection`. Sin gráficas en pantalla.
+
+### 15.4 Decisiones al implementar (revisar si no convencen)
+1. «Terminar punto» conserva las filas con una sola lectura (cuentan para su contador y salen de la comparación);
+   solo quita las filas sin ninguna lectura.
+2. Si falla un contador, la lectura del otro se guarda; al pulsar «Iniciar» solo se mide el que falta (la fila queda
+   «no simultánea», sin diferencia de arranque). Si solo falta el FPGA, no se exige que el FCA3100 esté listo.
+3. Cambiar el factor ppm a mitad de un punto bloquea «Iniciar» con un mensaje que dice cómo resolverlo.
+4. Excel de mediciones: hojas «Punto k FCA» / «Punto k FPGA» (sufijo solo con «Ambos»), columnas de trazabilidad del
+   FPGA **al final** solo si se usa el FPGA; con «Ambos», hoja «Comparación contadores» (solo pulsos y frecuencia).
+5. Excel de resultados: Resumen → por punto y contador (Punto, MF y error, Incertidumbre) → Comparación contadores →
+   **Gráficas** (tabla + 3 gráficas nativas de dispersión: E vs Q [L/min], MF vs Q con línea de tendencia, E vs Qn [m³/h];
+   una serie por contador; barras de error Y = U) → Validación FPGA (última, información secundaria). Se omitieron las
+   barras de error X de la gráfica 3 de la planilla original.
+6. CSV: mismas columnas que antes y «Contador» (FCA3100 / FPGA) **al final** de cada línea; con «Ambos», por punto
+   primero las filas del FCA3100 y luego las del FPGA.
+7. Tolerancia de validación: la de `fpga.json` (por defecto 50 ppm).

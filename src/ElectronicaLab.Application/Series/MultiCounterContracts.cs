@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ElectronicaLab.Application.Instruments;
 using ElectronicaLab.Application.Instruments.Counters;
 
@@ -36,7 +37,32 @@ public sealed record CounterReading(
     double? UnderTestFrequencyHz,
     RowComputation? Computed,
     DateTimeOffset? StartedAt,
-    string? Note);
+    string? Note)
+{
+    /// <summary><c>true</c> si la lectura está medida y calculada (la única que entra en los cálculos de su contador).</summary>
+    [JsonIgnore]
+    public bool IsCompleted => Status == SeriesRowStatus.Completed && Computed is not null;
+
+    /// <summary>Lectura todavía sin medir.</summary>
+    /// <param name="counter">Contador.</param>
+    /// <returns>Lectura pendiente.</returns>
+    public static CounterReading Pending(CounterKind counter) => new(counter, SeriesRowStatus.Pending, 0, 0, 0, 0, 0, null, null, null, null, null);
+
+    /// <summary>
+    /// Lectura a partir de una fila del formato 2 (o de una serie de un solo contador): el tiempo crudo es el mismo que el
+    /// usado y el factor ppm es 0 (el FCA3100 no se corrige).
+    /// </summary>
+    /// <param name="row">Fila.</param>
+    /// <param name="counter">Contador que la midió.</param>
+    /// <returns>Lectura.</returns>
+    public static CounterReading FromSeriesRow(SeriesRow row, CounterKind counter)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return new CounterReading(
+            counter, row.Status, row.ReferencePulses, row.UnderTestPulses, row.GateSeconds, row.GateSeconds, 0,
+            row.ReferenceFrequencyHz, row.UnderTestFrequencyHz, row.Computed, null, row.Note);
+    }
+}
 
 /// <summary>
 /// Fila de un punto de caudal en el borrador versión 3: una lectura por contador elegido y los datos del agua escritos a
@@ -59,7 +85,74 @@ public sealed record PointRow(
     double? UnderTestTemperatureCelsius,
     double? ReferencePressureKilopascal,
     double? UnderTestPressureKilopascal,
-    double? StartSkewMilliseconds);
+    double? StartSkewMilliseconds)
+{
+    /// <summary><c>true</c> si todas las lecturas de la fila están completas.</summary>
+    [JsonIgnore]
+    public bool IsCompleted => Readings.Count > 0 && Readings.All(reading => reading.IsCompleted);
+
+    /// <summary><c>true</c> si al menos una lectura está completa (la fila ya tiene datos que usar).</summary>
+    [JsonIgnore]
+    public bool HasCompletedReading => Readings.Any(reading => reading.IsCompleted);
+
+    /// <summary>
+    /// <c>true</c> si las lecturas completas se tomaron en el mismo ciclo (hay diferencia de arranque); solo esas filas
+    /// entran en la tabla de diferencias entre contadores.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsSimultaneous => StartSkewMilliseconds is not null;
+
+    /// <summary>
+    /// Igualdad por valor, también de las lecturas (un registro compara las listas por referencia; aquí se comparan
+    /// elemento a elemento, para que una fila guardada y la misma fila recuperada del borrador sean iguales).
+    /// </summary>
+    /// <param name="other">Otra fila.</param>
+    /// <returns><c>true</c> si son iguales.</returns>
+    public bool Equals(PointRow? other) =>
+        other is not null
+        && Number == other.Number
+        && Readings.SequenceEqual(other.Readings)
+        && Nullable.Equals(ReferenceTemperatureCelsius, other.ReferenceTemperatureCelsius)
+        && Nullable.Equals(UnderTestTemperatureCelsius, other.UnderTestTemperatureCelsius)
+        && Nullable.Equals(ReferencePressureKilopascal, other.ReferencePressureKilopascal)
+        && Nullable.Equals(UnderTestPressureKilopascal, other.UnderTestPressureKilopascal)
+        && Nullable.Equals(StartSkewMilliseconds, other.StartSkewMilliseconds);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(Number, Readings.Count, ReferenceTemperatureCelsius, UnderTestTemperatureCelsius, ReferencePressureKilopascal, UnderTestPressureKilopascal, StartSkewMilliseconds);
+
+    /// <summary>Lectura de un contador, o <c>null</c> si la fila no la tiene.</summary>
+    /// <param name="counter">Contador.</param>
+    /// <returns>Lectura o <c>null</c>.</returns>
+    public CounterReading? ReadingFor(CounterKind counter) => Readings.FirstOrDefault(reading => reading.Counter == counter);
+
+    /// <summary>
+    /// Proyección de la fila para un contador (lo que consumen el motor, los validadores por serie y la exportación): su
+    /// lectura y los datos del agua de la fila. Sin lectura de ese contador, fila pendiente sin pulsos.
+    /// </summary>
+    /// <param name="counter">Contador.</param>
+    /// <returns>Fila de una serie.</returns>
+    public SeriesRow ToSeriesRow(CounterKind counter)
+    {
+        CounterReading reading = ReadingFor(counter) ?? CounterReading.Pending(counter);
+        return new SeriesRow(
+            Number, reading.Status, reading.ReferencePulses, reading.UnderTestPulses, reading.GateSeconds, reading.ReferenceFrequencyHz,
+            reading.UnderTestFrequencyHz, reading.Computed, ReferenceTemperatureCelsius, UnderTestTemperatureCelsius,
+            ReferencePressureKilopascal, UnderTestPressureKilopascal, reading.Note);
+    }
+
+    /// <summary>Fila de un solo contador a partir de una fila de serie (migración del formato 2 y pruebas).</summary>
+    /// <param name="row">Fila de serie.</param>
+    /// <param name="counter">Contador que la midió.</param>
+    /// <returns>Fila con una lectura y los datos del agua de la fila.</returns>
+    public static PointRow FromSeriesRow(SeriesRow row, CounterKind counter = CounterKind.Fca3100)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return new PointRow(
+            row.Number, [CounterReading.FromSeriesRow(row, counter)], row.ReferenceTemperatureCelsius, row.UnderTestTemperatureCelsius,
+            row.ReferencePressureKilopascal, row.UnderTestPressureKilopascal, null);
+    }
+}
 
 /// <summary>Lectura en vivo de un contador durante la compuerta (solo informativa).</summary>
 /// <param name="Counter">Contador.</param>
@@ -93,7 +186,7 @@ public sealed record CounterRowOutcome(
 public sealed record MultiCounterRowAcquisition(IReadOnlyList<CounterRowOutcome> Outcomes, double? StartSkewMilliseconds);
 
 /// <summary>
-/// Mide una fila con uno o varios contadores a la vez (sustituye a <see cref="IRowAcquirer"/> en el asistente). Secuencia:
+/// Mide una fila con uno o varios contadores a la vez (lo usa el asistente para cada fila). Secuencia:
 /// preparar todos en paralelo → abrir todas las compuertas en paralelo (un comando por equipo, diferencia de pocos ms) →
 /// lecturas en vivo cada 0,5 s → terminar cada compuerta (FCA3100 a los T s del reloj del PC desde su apertura; FPGA al
 /// recibir <c>!FIN</c>) → frecuencias. Un fallo de un contador se devuelve en su <see cref="CounterRowOutcome"/> y no
@@ -133,6 +226,8 @@ public sealed record CounterCalculation(CounterKind Counter, IReadOnlyList<Point
 /// <param name="GateSecondsFca">Tiempo de compuerta del FCA3100 [s].</param>
 /// <param name="GateSecondsFpga">Tiempo de compuerta del FPGA (corregido) [s].</param>
 /// <param name="StartSkewMilliseconds">Diferencia de arranque [ms].</param>
+/// <param name="ReferenceFrequencyPpm">(f_FPGA − f_FCA)/f_FCA·10⁶ del patrón [ppm], o <c>null</c> sin las dos frecuencias.</param>
+/// <param name="UnderTestFrequencyPpm">Lo mismo para el IBP [ppm], o <c>null</c>.</param>
 public sealed record CounterRowDifference(
     int PointNumber,
     int RowNumber,
@@ -144,7 +239,9 @@ public sealed record CounterRowDifference(
     double? UnderTestPulsesDifferencePercent,
     double GateSecondsFca,
     double GateSecondsFpga,
-    double? StartSkewMilliseconds)
+    double? StartSkewMilliseconds,
+    double? ReferenceFrequencyPpm = null,
+    double? UnderTestFrequencyPpm = null)
 {
     /// <summary>Diferencia de pulsos del patrón (FPGA − FCA3100).</summary>
     public long ReferencePulsesDifference => ReferencePulsesFpga - ReferencePulsesFca;

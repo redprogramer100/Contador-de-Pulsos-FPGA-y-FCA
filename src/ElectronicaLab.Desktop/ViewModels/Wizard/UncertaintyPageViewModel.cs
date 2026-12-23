@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Calibration.Calculo;
 using ElectronicaLab.Calibration.Modelo;
@@ -176,6 +177,40 @@ public sealed partial class UncertaintyPageViewModel : ObservableObject, IDispos
     /// <summary><c>true</c> si hay más de un punto de caudal.</summary>
     public bool HasMultiplePoints => Workspace.HasMultiplePoints;
 
+    /// <summary><c>true</c> con «Ambos»: la página muestra el selector de contador, el resumen por contador y la tabla de diferencias.</summary>
+    public bool HasMultipleCounters => Workspace.HasMultipleCounters;
+
+    /// <summary>Contadores de la calibración (opciones del selector).</summary>
+    public IReadOnlyList<CounterKind> Counters => Workspace.Counters;
+
+    /// <summary>Contador cuyo detalle se muestra; compartido entre las páginas 2 y 3.</summary>
+    public CounterKind SelectedCounter
+    {
+        get => Workspace.SelectedCounter;
+        set => Workspace.SelectedCounter = value;
+    }
+
+    /// <summary>Resumen por punto y contador (MF ± U y E ± U de cada contador).</summary>
+    public IReadOnlyList<PointSummaryRow> CounterSummaries => Workspace.CounterSummaries;
+
+    /// <summary>Tabla de diferencias entre contadores por punto (pulsos, frecuencia en ppm, MF y E).</summary>
+    public IReadOnlyList<CounterComparisonRow> ComparisonRows => Workspace.ComparisonRows;
+
+    /// <summary><c>true</c> si hay comparación entre contadores.</summary>
+    public bool HasComparison => Workspace.HasComparison;
+
+    /// <summary>Diferencias fila a fila entre contadores (validación, información secundaria).</summary>
+    public IReadOnlyList<CounterRowDifference> ComparisonRowDifferences => Workspace.ComparisonRowDifferences;
+
+    /// <summary>Tabla de la validación FPGA frente al FCA3100 (media y desviación por magnitud).</summary>
+    public IReadOnlyList<ValidationRow> ValidationRows => Workspace.ValidationRows;
+
+    /// <summary>Veredicto de la validación frente a la tolerancia.</summary>
+    public string ValidationVerdictText => Workspace.ValidationVerdictText;
+
+    /// <summary>Corrección sugerida en ppm (se aplica a mano), o vacío.</summary>
+    public string SuggestedCorrectionText => Workspace.SuggestedCorrectionText;
+
     /// <summary>Punto cuyo presupuesto y ambiente se muestran (índice en <see cref="PointSummaries"/>); compartido con la página 2.</summary>
     public int SelectedPointIndex
     {
@@ -331,10 +366,13 @@ public sealed partial class UncertaintyPageViewModel : ObservableObject, IDispos
 
         try
         {
-            await _exporter.ExportResultsAsync(calibration, _headerSource.Create(), inputs, Workspace.Points, path).ConfigureAwait(true);
+            var results = new CalibrationResultsExport(
+                calibration, _headerSource.Create(), _headerSource.CreateCounters(calibration), inputs, Workspace.Calculations, Workspace.Comparison);
+            await _exporter.ExportResultsAsync(results, path).ConfigureAwait(true);
+            string counters = Workspace.HasMultipleCounters ? " con los dos contadores, la comparación entre ellos" : string.Empty;
             _dialogs.ShowMessage(
                 "Resultados exportados",
-                $"Se guardaron el resumen, las mediciones, MF y error y el presupuesto de incertidumbre de {Workspace.Points.Count} punto(s) de caudal en:\n{path}");
+                $"Se guardaron el resumen, las mediciones, MF y error y el presupuesto de incertidumbre de {Workspace.Points.Count} punto(s) de caudal{counters} y las gráficas en:\n{path}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -532,6 +570,16 @@ public sealed partial class UncertaintyPageViewModel : ObservableObject, IDispos
     {
         OnPropertyChanged(nameof(PointSummaries));
         OnPropertyChanged(nameof(HasMultiplePoints));
+        OnPropertyChanged(nameof(HasMultipleCounters));
+        OnPropertyChanged(nameof(Counters));
+        OnPropertyChanged(nameof(SelectedCounter));
+        OnPropertyChanged(nameof(CounterSummaries));
+        OnPropertyChanged(nameof(ComparisonRows));
+        OnPropertyChanged(nameof(HasComparison));
+        OnPropertyChanged(nameof(ComparisonRowDifferences));
+        OnPropertyChanged(nameof(ValidationRows));
+        OnPropertyChanged(nameof(ValidationVerdictText));
+        OnPropertyChanged(nameof(SuggestedCorrectionText));
         OnPropertyChanged(nameof(SelectedPointIndex));
         OnPropertyChanged(nameof(SelectedPointTitle));
         OnPropertyChanged(nameof(Outcome));

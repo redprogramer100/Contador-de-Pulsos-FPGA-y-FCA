@@ -100,6 +100,24 @@
             <!-- Contador FCA3100 (reutiliza el ViewModel del panel «Conexión FCA3100») -->
             <Border Grid.Column="0" Style="{StaticResource Style.Card}" Padding="16,14" Margin="0,0,8,0">
                 <StackPanel>
+                    <!-- Selector de contador (ADR 0012): se bloquea al medir la primera fila, como la serie. -->
+                    <TextBlock Text="MEDIR CON" Style="{StaticResource CardTitle}" />
+                    <ComboBox ItemsSource="{Binding CounterOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                              SelectedValue="{Binding SelectedCounterSelection, Mode=TwoWay}"
+                              IsEnabled="{Binding IsCounterSelectionLocked, Converter={StaticResource InverseBooleanConverter}}"
+                              ToolTip="Contador con el que se cuentan los pulsos. Con «Ambos» los dos cuentan las mismas señales a la vez."
+                              AutomationProperties.AutomationId="CounterSelection" AutomationProperties.Name="Contador con el que se mide" Margin="0,0,0,10" />
+                    <StackPanel Visibility="{Binding UsesFpga, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="0,0,0,10">
+                        <TextBlock Text="CONTADOR FPGA" Style="{StaticResource CardTitle}" />
+                        <TextBlock Text="{Binding FpgaStatusText}" TextWrapping="Wrap" FontWeight="SemiBold"
+                                   AutomationProperties.AutomationId="FpgaCounterStatus" AutomationProperties.LiveSetting="Polite" />
+                        <Button Content="Conexión contador FPGA…" Style="{StaticResource Style.Button.Link}" HorizontalAlignment="Left" Margin="0,6,0,0"
+                                Command="{Binding OpenFpgaSettingsCommand}" behaviors:FieldAssist.Icon="{StaticResource Icon.Tune}"
+                                AutomationProperties.AutomationId="FpgaSettingsButton" />
+                        <TextBlock Text="{Binding LastStartSkewText}" Style="{StaticResource Style.Text.Caption}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Visibility="{Binding LastStartSkewText, Converter={StaticResource NullToCollapsedConverter}}" AutomationProperties.AutomationId="LastStartSkew" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding UsesFca3100, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <DockPanel>
                         <Border DockPanel.Dock="Right" Style="{StaticResource Style.Chip}" Background="{StaticResource Brush.WarningSoft}" BorderBrush="{StaticResource Brush.WarningBorder}"
                                 Visibility="{Binding Connection.IsSimulated, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -132,6 +150,7 @@
                     <TextBlock Text="{Binding Connection.ErrorMessage}" Style="{StaticResource Style.Text.Caption}" Foreground="{StaticResource Brush.Danger}"
                                TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Assertive"
                                Visibility="{Binding Connection.ErrorMessage, Converter={StaticResource NullToCollapsedConverter}}" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -406,6 +425,32 @@
                     </DataGridTextColumn.Header>
                 </DataGridTextColumn>
                 <DataGridTextColumn Header="Volumen IBP [L]" Binding="{Binding UnderTestVolume, StringFormat=N4}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+
+                <!-- Con «Ambos»: las columnas anteriores son del FCA3100 y estas del contador FPGA (vista mínima; la pule el diseñador). -->
+                <DataGridTemplateColumn Header="FPGA · Estado" Width="112"
+                                        Visibility="{Binding Data.UsesBothCounters, Source={StaticResource PageProxy}, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel VerticalAlignment="Center" AutomationProperties.AutomationId="FpgaReadingState">
+                                <TextBlock Text="{Binding FpgaReading.StatusText}" FontWeight="SemiBold" FontSize="12" />
+                                <ProgressBar Value="{Binding FpgaReading.ProgressPercent, Mode=OneWay}" Maximum="100" Height="4" Margin="0,3,0,0"
+                                             Visibility="{Binding FpgaReading.IsRunning, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                <TextBlock Text="No simultánea" Style="{StaticResource Style.Text.Caption}" FontSize="11" ToolTip="Fila no simultánea: una lectura se repitió con un solo contador. No se usa en la tabla de diferencias entre contadores."
+                                           Visibility="{Binding IsNonSimultaneous, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="FPGA · Caudal IBP [L/min]" Binding="{Binding FpgaReading.UnderTestFlow, StringFormat=N3}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}"
+                                    Visibility="{Binding Data.UsesBothCounters, Source={StaticResource PageProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                <DataGridTextColumn Header="FPGA · Pulsos patrón" Binding="{Binding FpgaReading.ReferencePulses, StringFormat=N0}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}"
+                                    Visibility="{Binding Data.UsesBothCounters, Source={StaticResource PageProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                <DataGridTextColumn Header="FPGA · Pulsos IBP" Binding="{Binding FpgaReading.UnderTestPulses, StringFormat=N0}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}"
+                                    Visibility="{Binding Data.UsesBothCounters, Source={StaticResource PageProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                <DataGridTextColumn Header="FPGA · Tiempo [s]" Binding="{Binding FpgaReading.GateSeconds, StringFormat=N6}" Width="80" ElementStyle="{StaticResource Style.Text.Cell.Number}"
+                                    Visibility="{Binding Data.UsesBothCounters, Source={StaticResource PageProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                <DataGridTextColumn Header="Arranque FPGA − FCA [ms]" Binding="{Binding StartSkewText}" Width="76" ElementStyle="{StaticResource Style.Text.Cell.Number}"
+                                    Visibility="{Binding Data.UsesBothCounters, Source={StaticResource PageProxy}, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
                 <!-- Datos manuales: se escriben directamente en la celda (coma o punto decimal). -->
                 <DataGridTemplateColumn Header="Temperatura patrón [°C]" Width="78">

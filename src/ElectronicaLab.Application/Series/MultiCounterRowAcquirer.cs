@@ -15,13 +15,13 @@ namespace ElectronicaLab.Application.Series;
 /// </list>
 /// Un fallo de comunicación de un contador (<see cref="InstrumentException"/>) aborta solo su compuerta y queda en su
 /// <see cref="CounterRowOutcome"/>; el otro sigue. La cancelación («Parar») aborta todas las compuertas y lanza
-/// <see cref="OperationCanceledException"/>. Con un solo FCA3100 envía exactamente la secuencia SCPI de
-/// <see cref="Fca3100RowAcquirer"/>.
+/// <see cref="OperationCanceledException"/>. Con un solo FCA3100 envía exactamente la secuencia SCPI de la versión
+/// anterior (un contador, conteo A+B durante T y después frecuencia de A y B).
 /// </summary>
 public sealed class MultiCounterRowAcquirer : IMultiCounterRowAcquirer
 {
-    /// <summary>Cada cuánto se consulta el conteo en vivo (igual que <see cref="Fca3100RowAcquirer.PollInterval"/>).</summary>
-    public static readonly TimeSpan PollInterval = Fca3100RowAcquirer.PollInterval;
+    /// <summary>Cada cuánto se consulta el conteo en vivo.</summary>
+    public static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
 
     private readonly Dictionary<CounterKind, IPulseCounter> _counters;
     private readonly TimeProvider _timeProvider;

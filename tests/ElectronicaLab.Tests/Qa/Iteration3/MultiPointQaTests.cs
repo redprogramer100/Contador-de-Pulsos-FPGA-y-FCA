@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Calibration.Persistencia;
 using ElectronicaLab.Desktop.ViewModels.Wizard;
@@ -62,7 +63,7 @@ public sealed class MultiPointQaTests : IDisposable
         Assert.NotNull(loaded);
         FlowPointDocument point = Assert.Single(loaded!.Points);
         Assert.Equal(5, point.Rows.Count);
-        Assert.Equal(SeriesRowStatus.Pending, point.Rows[2].Status);
+        Assert.Equal(SeriesRowStatus.Pending, point.Rows[2].Fca().Status);
         Assert.Equal(reference.Points[0].Rows[0], point.Rows[0]);
         Assert.Equal(reference.Points[0].Rows[1], point.Rows[1]);
         Assert.Equal(998.23, point.ReferenceDensity);
@@ -99,7 +100,7 @@ public sealed class MultiPointQaTests : IDisposable
         Assert.Equal(migrated.Settings, reloaded.Settings);
         Assert.Equal(migrated.Points[0].Rows, reloaded.Points[0].Rows);
         Assert.Equal(migrated.Points[0].ReferenceDensity, reloaded.Points[0].ReferenceDensity);
-        Assert.Equal(2, JsonNode.Parse(await File.ReadAllTextAsync(_store.FilePath))!["Version"]!.GetValue<int>());
+        Assert.Equal(CalibrationDocument.CurrentVersion, JsonNode.Parse(await File.ReadAllTextAsync(_store.FilePath))!["Version"]!.GetValue<int>());
         Assert.False(File.Exists(_store.FilePath + ".tmp"));
     }
 
@@ -130,7 +131,7 @@ public sealed class MultiPointQaTests : IDisposable
         FlowPointDocument point = Assert.Single(reloaded.Points);
         Assert.Equal(migrated.Points[0].Rows[0], point.Rows[0]);
         Assert.Equal(migrated.Points[0].Rows[1], point.Rows[1]);
-        Assert.All(point.Rows, row => Assert.Equal(SeriesRowStatus.Completed, row.Status));
+        Assert.All(point.Rows, row => Assert.Equal(SeriesRowStatus.Completed, row.Fca().Status));
         Assert.True(point.IsFinished);
         Assert.Equal(998.23, point.ReferenceDensity);
         Assert.Equal(migrated.Settings, reloaded.Settings);
@@ -166,7 +167,7 @@ public sealed class MultiPointQaTests : IDisposable
         Assert.Null(await _store.LoadAsync());
 
         // Act: el operario empieza una calibración nueva y se autoguarda.
-        await _store.SaveAsync(new CalibrationDocument(SeriesTestData.Settings(), [new FlowPointDocument([SeriesTestData.CompletedRow(1)], false)]));
+        await _store.SaveAsync(new CalibrationDocument(SeriesTestData.Settings(), [FlowPointDocument.FromSeriesRows([SeriesTestData.CompletedRow(1)], false)]));
 
         // Assert: la copia de cuarentena va a la subcarpeta «respaldos» (decisión de la corrección; la prueba original solo
         // buscaba en la carpeta de datos).
@@ -198,7 +199,7 @@ public sealed class MultiPointQaTests : IDisposable
     {
         // Arrange
         var rows = Enumerable.Range(1, SeriesSettingsValidator.MaxRowCount + 1).Select(n => SeriesTestData.CompletedRow(n)).ToList();
-        await _store.SaveAsync(new CalibrationDocument(SeriesTestData.Settings(rows: rows.Count), [new FlowPointDocument(rows, true)]));
+        await _store.SaveAsync(new CalibrationDocument(SeriesTestData.Settings(rows: rows.Count), [FlowPointDocument.FromSeriesRows(rows, true)]));
 
         // Act / Assert
         Assert.Null(await _store.LoadAsync());
@@ -265,7 +266,7 @@ public sealed class MultiPointQaTests : IDisposable
         // Arrange
         SeriesSettings settings = SeriesTestData.Settings(CalibrationMethod.MassVolume, rows: 30);
         var points = Enumerable.Range(0, CalibrationDocument.MaxPoints)
-            .Select(p => new FlowPointDocument(
+            .Select(p => FlowPointDocument.FromSeriesRows(
                 Enumerable.Range(1, 30).Select(n => SeriesTestData.CompletedRow(n, (30_000 * (p + 1)) + n, (30_090 * (p + 1)) + (n * 3))).ToList(),
                 true,
                 997.0 + (p * 0.1),
@@ -300,7 +301,7 @@ public sealed class MultiPointQaTests : IDisposable
     {
         // Arrange
         var points = Enumerable.Range(0, CalibrationDocument.MaxPoints)
-            .Select(_ => new FlowPointDocument(Enumerable.Range(1, 30).Select(n => SeriesTestData.CompletedRow(n)).ToList(), true, 998.2))
+            .Select(_ => FlowPointDocument.FromSeriesRows(Enumerable.Range(1, 30).Select(n => SeriesTestData.CompletedRow(n)).ToList(), true, 998.2))
             .ToList();
         var calibration = new CalibrationDocument(SeriesTestData.Settings(CalibrationMethod.MassVolume, 30), points);
         await _store.SaveAsync(calibration);
@@ -454,12 +455,12 @@ public sealed class MultiPointQaTests : IDisposable
         var header = new ExportHeader(DateTimeOffset.UnixEpoch, "=HYPERLINK(\"http://x\")", "FCA3100", IsSimulated: true);
 
         // Act
-        await new CalibrationFileExporter().ExportResultsAsync(ten, header, common, points, path);
+        await new CalibrationFileExporter().ExportResultsAsync(new CalibrationResultsExport(ten, header, [], common, [new CounterCalculation(CounterKind.Fca3100, points)], null), path);
 
         // Assert
         using var workbook = new ClosedXML.Excel.XLWorkbook(path);
         List<string> names = workbook.Worksheets.Select(sheet => sheet.Name).ToList();
-        Assert.Equal(1 + (10 * 3), names.Count);
+        Assert.Equal(1 + (10 * 3) + 1, names.Count);   // + «Gráficas» al final
         Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(names, name => Assert.True(name.Length <= 31));
         Assert.Contains("Incertidumbre P10", names);
@@ -471,7 +472,7 @@ public sealed class MultiPointQaTests : IDisposable
     private static CalibrationDocument ThreeMassVolumePoints()
     {
         SeriesSettings settings = SeriesTestData.Settings(CalibrationMethod.MassVolume, rows: 3);
-        FlowPointDocument Point(int factor, double density, double ambientT, double ambientP) => new(
+        FlowPointDocument Point(int factor, double density, double ambientT, double ambientP) => FlowPointDocument.FromSeriesRows(
             Enumerable.Range(1, 3).Select(n => SeriesTestData.CompletedRow(n, (30_000 * factor) + (n * 5), (30_090 * factor) + (n * 9))).ToList(),
             true,
             density,

@@ -1,5 +1,6 @@
 using ElectronicaLab.Application.Auditing;
 using ElectronicaLab.Application.Instruments;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Application.Session;
 using ElectronicaLab.Desktop.Services;
@@ -38,7 +39,7 @@ public sealed class AcquisitionPageViewModelTests
                 && text.Contains("KF del IBP no es válido", StringComparison.Ordinal)
                 && text.Contains("tiempo de medición T", StringComparison.Ordinal)),
             DialogKind.Warning);
-        await context.Acquirer.DidNotReceiveWithAnyArgs().AcquireAsync(default, default, default);
+        await context.Acquirer.DidNotReceiveWithAnyArgs().AcquireAsync(default!, default, default, default);
         Assert.False(context.Page.IsMeasuring);
     }
 
@@ -57,7 +58,7 @@ public sealed class AcquisitionPageViewModelTests
 
         // Assert
         context.Dialogs.Received(1).ShowMessage("No se puede iniciar", Arg.Is<string>(text => text.Contains(expected, StringComparison.Ordinal)), DialogKind.Warning);
-        await context.Acquirer.DidNotReceiveWithAnyArgs().AcquireAsync(default, default, default);
+        await context.Acquirer.DidNotReceiveWithAnyArgs().AcquireAsync(default!, default, default, default);
     }
 
     [Fact]
@@ -90,7 +91,7 @@ public sealed class AcquisitionPageViewModelTests
         Assert.Equal(150, first.ReferenceFlow!.Value, 9);               // (30 000 / 100) / 120 s · 60
         Assert.Equal(300.9, first.UnderTestVolume!.Value, 9);           // 30 090 / 100
         Assert.Equal(250, first.ReferenceFrequencyHz);                  // frecuencia que mide el FCA3100
-        Assert.Equal(250, first.ToModel().Computed!.ReferenceFrequencyByCountHz, 9); // N/t, interno
+        Assert.Equal(250, first.ToModel().Readings[0].Computed!.ReferenceFrequencyByCountHz, 9); // N/t, interno
         Assert.True(context.Page.IsFinished);
         Assert.False(context.Page.IsMeasuring);
         Assert.False(context.Page.CanEditSettings);
@@ -434,6 +435,7 @@ public sealed class AcquisitionPageViewModelTests
         await context.Exporter.Received(1).ExportSeriesAsync(
             Arg.Is<CalibrationDocument>(doc => doc.Points.Count == 1 && doc.Points[0].Rows.Count == 2),
             Arg.Is<ExportHeader>(header => header.UserName == "ana" && header.InstrumentText!.Contains("SIM00001", StringComparison.Ordinal)),
+            Arg.Is<IReadOnlyList<CounterExportInfo>>(counters => counters.Count == 1 && counters[0].Counter == CounterKind.Fca3100),
             @"C:\temp\serie.csv",
             Arg.Any<CancellationToken>());
         context.Dialogs.Received(1).ShowMessage("Tabla exportada", Arg.Any<string>());
@@ -447,7 +449,7 @@ public sealed class AcquisitionPageViewModelTests
         context.FillValidSettings(rows: 1);
         await context.Page.StartCommand.ExecuteAsync(null);
         context.Files.PickSavePath(default!, default!).ReturnsForAnyArgs(@"C:\temp\serie.xlsx");
-        context.Exporter.ExportSeriesAsync(default!, default!, default!, default).ReturnsForAnyArgs(Task.FromException(new IOException("bloqueado")));
+        context.Exporter.ExportSeriesAsync(default!, default!, default!, default!, default).ReturnsForAnyArgs(Task.FromException(new IOException("bloqueado")));
 
         // Act
         await context.Page.ExportCommand.ExecuteAsync(null);
@@ -465,7 +467,7 @@ public sealed class AcquisitionPageViewModelTests
 
         await context.Page.ExportCommand.ExecuteAsync(null);
 
-        await context.Exporter.DidNotReceiveWithAnyArgs().ExportSeriesAsync(default!, default!, default!, default);
+        await context.Exporter.DidNotReceiveWithAnyArgs().ExportSeriesAsync(default!, default!, default!, default!, default);
     }
 
     [Fact]
@@ -512,7 +514,7 @@ public sealed class AcquisitionPageViewModelTests
             NullLogger<Fca3100Client>.Instance);
         await client.ConnectAsync(SimulatedFca3100Transport.SimulatedResource);
         await client.ArmAsync(Fca3100Settings.Default);
-        using var context = new WizardTestContext(new Fca3100RowAcquirer(client, clock), client);
+        using var context = new WizardTestContext(new MultiCounterRowAcquirer([new Fca3100PulseCounter(client, client, clock)], clock), client);
         context.FillValidSettings(rows: 2);
         context.Page.GateSecondsText = "2";
 

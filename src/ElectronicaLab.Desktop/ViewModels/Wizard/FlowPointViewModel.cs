@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 
 namespace ElectronicaLab.Desktop.ViewModels.Wizard;
@@ -38,18 +39,32 @@ public sealed partial class FlowPointViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ReferenceDensityError), nameof(IsDensityMissing), nameof(HasMissingManualData), nameof(MissingDataText), nameof(StatusText))]
     private string _referenceDensityText = string.Empty;
 
-    /// <summary>Crea un punto con filas vacías.</summary>
+    /// <summary>Crea un punto con filas vacías del FCA3100.</summary>
     /// <param name="number">Número del punto.</param>
     /// <param name="rowCount">Número de filas N.</param>
     public FlowPointViewModel(int number, int rowCount)
+        : this(number, rowCount, [CounterKind.Fca3100])
+    {
+    }
+
+    /// <summary>Crea un punto con filas vacías, con una lectura por contador.</summary>
+    /// <param name="number">Número del punto.</param>
+    /// <param name="rowCount">Número de filas N.</param>
+    /// <param name="counters">Contadores de la selección.</param>
+    public FlowPointViewModel(int number, int rowCount, IReadOnlyList<CounterKind> counters)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(number, 1);
+        ArgumentNullException.ThrowIfNull(counters);
         Number = number;
+        Counters = counters;
         for (int index = 0; index < rowCount; index++)
         {
-            Rows.Add(new SeriesRowViewModel(index + 1));
+            Rows.Add(new SeriesRowViewModel(index + 1, counters));
         }
     }
+
+    /// <summary>Contadores con los que se crean las filas nuevas.</summary>
+    public IReadOnlyList<CounterKind> Counters { get; internal set; }
 
     /// <summary>Filas del punto.</summary>
     public ObservableCollection<SeriesRowViewModel> Rows { get; } = [];
@@ -60,27 +75,27 @@ public sealed partial class FlowPointViewModel : ObservableObject
     /// <summary>Condiciones ambientales al final del punto (se escriben en la página 3), o <c>null</c>.</summary>
     public AmbientReading? AmbientFinal { get; private set; }
 
-    /// <summary>Filas completas.</summary>
+    /// <summary>Filas completas (con todas sus lecturas).</summary>
     public int CompletedCount => Rows.Count(row => row.IsCompleted);
 
-    /// <summary><c>true</c> si el punto tiene alguna fila medida.</summary>
-    public bool HasMeasuredRows => Rows.Any(row => row.IsCompleted);
+    /// <summary><c>true</c> si el punto tiene alguna lectura completa de cualquier contador.</summary>
+    public bool HasMeasuredRows => Rows.Any(row => row.HasCompletedReading);
 
-    /// <summary>Caudal medio del IBP de las filas completas [L/min], o <c>null</c>.</summary>
-    public double? MeanUnderTestFlow
-    {
-        get
-        {
-            List<double> flows = Rows.Where(row => row.IsCompleted).Select(row => row.UnderTestFlow!.Value).ToList();
-            return flows.Count == 0 ? null : flows.Average();
-        }
-    }
+    /// <summary>Lecturas completas de cada contador («FCA3100: 3 · Contador FPGA: 2»), para el estado con «Ambos».</summary>
+    public string CompletedByCounterText => string.Join(
+        " · ",
+        Counters.Select(counter => string.Create(
+            CultureInfo.CurrentCulture,
+            $"{CalibrationDocument.CounterName(counter)}: {Rows.Count(row => row.Reading(counter) is { IsCompleted: true })}")));
+
+    /// <summary>Caudal medio del IBP [L/min] con el primer contador que tenga lecturas completas, o <c>null</c>.</summary>
+    public double? MeanUnderTestFlow => ToModel().MeanUnderTestFlow;
 
     /// <summary>Etiqueta automática: «Punto k · Q = 150,69 L/min» o «Punto k» si aún no se midió.</summary>
     public string Label => CalibrationDocument.PointLabel(Number, MeanUnderTestFlow);
 
-    /// <summary>Filas medidas a las que les falta la temperatura o la presión (o alguna no es válida).</summary>
-    public int MissingManualRowCount => Rows.Count(row => row.IsCompleted && !row.HasValidManualData);
+    /// <summary>Filas medidas (con alguna lectura completa) a las que les falta la temperatura o la presión.</summary>
+    public int MissingManualRowCount => Rows.Count(row => row.HasCompletedReading && !row.HasValidManualData);
 
     /// <summary><c>true</c> si el punto necesita la densidad del patrón (masa–volumen) y no está escrita o no es válida.</summary>
     public bool IsDensityMissing => RequiresDensity && !SeriesCompletionValidator.IsValidDensity(DecimalText.ParseOrNull(ReferenceDensityText));
@@ -122,12 +137,13 @@ public sealed partial class FlowPointViewModel : ObservableObject
         {
             if (!IsFinished)
             {
-                return CompletedCount == 0 ? "Sin medir" : string.Create(CultureInfo.CurrentCulture, $"{CompletedCount} de {Rows.Count} filas");
+                return !HasMeasuredRows ? "Sin medir" : string.Create(CultureInfo.CurrentCulture, $"{CompletedCount} de {Rows.Count} filas");
             }
 
             if (!HasMissingManualData)
             {
-                return CompletedCount == 1 ? "Completo · 1 fila" : string.Create(CultureInfo.CurrentCulture, $"Completo · {CompletedCount} filas");
+                int measured = Rows.Count(row => row.HasCompletedReading);
+                return measured == 1 ? "Completo · 1 fila" : string.Create(CultureInfo.CurrentCulture, $"Completo · {measured} filas");
             }
 
             int rows = MissingManualRowCount;
@@ -152,18 +168,19 @@ public sealed partial class FlowPointViewModel : ObservableObject
     /// <summary>Crea el punto a partir del modelo (borrador recuperado).</summary>
     /// <param name="number">Número del punto.</param>
     /// <param name="point">Punto guardado.</param>
+    /// <param name="counters">Contadores de la calibración.</param>
     /// <returns>ViewModel.</returns>
-    public static FlowPointViewModel FromModel(int number, FlowPointDocument point)
+    public static FlowPointViewModel FromModel(int number, FlowPointDocument point, IReadOnlyList<CounterKind> counters)
     {
         ArgumentNullException.ThrowIfNull(point);
-        var viewModel = new FlowPointViewModel(number, rowCount: 0)
+        var viewModel = new FlowPointViewModel(number, rowCount: 0, counters)
         {
             IsFinished = point.IsFinished,
             ReferenceDensityText = DecimalText.Format(point.ReferenceDensity),
             AmbientInitial = point.AmbientInitial,
             AmbientFinal = point.AmbientFinal,
         };
-        foreach (SeriesRow row in point.Rows)
+        foreach (PointRow row in point.Rows)
         {
             viewModel.Rows.Add(SeriesRowViewModel.FromModel(row));
         }
@@ -213,6 +230,7 @@ public sealed partial class FlowPointViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(CompletedCount));
         OnPropertyChanged(nameof(HasMeasuredRows));
+        OnPropertyChanged(nameof(CompletedByCounterText));
         OnPropertyChanged(nameof(MeanUnderTestFlow));
         OnPropertyChanged(nameof(Label));
         OnPropertyChanged(nameof(MissingManualRowCount));

@@ -1,4 +1,7 @@
+using ElectronicaLab.Application.Instruments;
+using ElectronicaLab.Application.Instruments.Fpga;
 using ElectronicaLab.Application.Options;
+using ElectronicaLab.Application.Session;
 using ElectronicaLab.Application.Startup;
 using ElectronicaLab.Desktop.Services;
 using ElectronicaLab.Desktop.ViewModels;
@@ -43,7 +46,11 @@ public static class DesktopServiceCollectionExtensions
         services.AddSingleton<IPrintService, WpfPrintService>();
         services.AddSingleton<IAppInfo, AssemblyAppInfo>();
         services.AddSingleton<StartupWarningsStore>();
-        services.AddSingleton<IExportHeaderSource, ExportHeaderSource>();
+        services.AddSingleton<IExportHeaderSource>(provider => new ExportHeaderSource(
+            provider.GetRequiredService<ISessionService>(),
+            provider.GetRequiredService<IFca3100Client>(),
+            provider.GetRequiredService<IFpgaCounterClient>(),
+            provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<SessionCoordinator>();
         services.AddSingleton<UserActivityMonitor>();
 
@@ -58,6 +65,7 @@ public static class DesktopServiceCollectionExtensions
         services.AddTransient<RecoveryCodesViewModel>();
         services.AddTransient<SmtpSettingsViewModel>();
         services.AddTransient<Fca3100ConnectionViewModel>();
+        services.AddTransient<FpgaConnectionViewModel>();
         services.AddTransient<InstrumentLibraryViewModel>();
         services.AddTransient<RestoreLibraryBackupViewModel>();
         services.AddTransient<SignatureViewModel>();

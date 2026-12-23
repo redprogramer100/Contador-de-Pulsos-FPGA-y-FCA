@@ -18,6 +18,7 @@
     <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
     <PackageReference Include="MailKit" />
     <PackageReference Include="ClosedXML" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="System.IO.Ports" />
     <!-- Solo para subir la dependencia transitiva vulnerable de MailKit (ver Directory.Packages.props). -->
