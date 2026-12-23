@@ -6,6 +6,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ElectronicaLab.Application.InstrumentLibrary;
 using ElectronicaLab.Application.Instruments;
+using ElectronicaLab.Application.Instruments.Counters;
+using ElectronicaLab.Application.Instruments.Fpga;
 using ElectronicaLab.Application.Measurement;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Application.Session;
@@ -16,9 +18,11 @@ using Microsoft.Extensions.Logging;
 namespace ElectronicaLab.Desktop.ViewModels.Wizard;
 
 /// <summary>
-/// Página 1 del asistente: conexión con el FCA3100, configuración común (método, KF, T y N) y puntos de caudal, cada uno
-/// con su tabla de N filas. El usuario ajusta a mano el caudal de la línea; «Iniciar» mide las filas pendientes del punto
-/// seleccionado (conteo A+B durante T y después frecuencia de A y B); «Parar» descarta la fila en curso; «Terminar» cierra
+/// Página 1 del asistente: contador o contadores con los que se mide (FCA3100, contador FPGA o ambos a la vez; ADR 0012),
+/// configuración común (método, KF, T y N) y puntos de caudal, cada uno con su tabla de N filas. El usuario ajusta a mano el
+/// caudal de la línea; «Iniciar» mide las filas pendientes del punto seleccionado con todos los contadores elegidos a la vez
+/// (conteo patrón+IBP durante T y después frecuencias); si un contador falla, la lectura del otro se conserva y al volver a
+/// pulsar «Iniciar» solo se repite la que falta (fila «no simultánea»). «Parar» descarta la fila en curso; «Terminar» cierra
 /// el punto con las filas completas; «Siguiente caudal» crea el punto siguiente (antes se hace una copia automática del
 /// borrador); «Restablecer» borra las filas y los datos escritos a mano del punto seleccionado, «Eliminar punto» lo quita y
 /// «Restablecer todo» empieza una calibración nueva. Los borrados de filas medidas se auditan (QA3-004).
@@ -34,14 +38,26 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     /// <summary>Método por defecto de una serie nueva.</summary>
     public const CalibrationMethod DefaultMethod = CalibrationMethod.VolumeVolume;
 
+    /// <summary>Diferencia a partir de la cual dos factores ppm se consideran distintos.</summary>
+    private const double PpmComparisonTolerance = 1e-9;
+
     private static readonly IReadOnlyList<FileTypeOption> ExportFileTypes =
     [
         new("Libro de Excel", ICalibrationExporter.ExcelExtension),
         new("CSV separado por punto y coma", ICalibrationExporter.CsvExtension),
     ];
 
+    private static readonly IReadOnlyList<CounterOption> AvailableCounterOptions =
+    [
+        new(CounterSelection.Fca3100, "FCA3100"),
+        new(CounterSelection.Fpga, "Contador FPGA"),
+        new(CounterSelection.Both, "Ambos (FCA3100 y FPGA a la vez)"),
+    ];
+
     private readonly IFca3100Client _client;
-    private readonly IRowAcquirer _acquirer;
+    private readonly IReadOnlyList<IPulseCounter> _counters;
+    private readonly IFpgaCounterClient? _fpgaClient;
+    private readonly IMultiCounterRowAcquirer _acquirer;
     private readonly ICalibrationService _calibration;
     private readonly ICalibrationPointAudit _pointAudit;
     private readonly ISeriesDraftStore _draftStore;
@@ -60,6 +76,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     private FlowPointViewModel _selectedPoint;
     private bool _loading;
     private bool _disposed;
+    private CounterSelection _selectedCounterSelection = CounterSelection.Fca3100;
 
     /// <summary>Método de calibración (por defecto volumen–volumen; un borrador recuperado conserva el suyo).</summary>
     [ObservableProperty]
@@ -86,10 +103,11 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
 
     /// <summary><c>true</c> mientras se mide.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEditSettings), nameof(CanChangePoint))]
+    [NotifyPropertyChangedFor(nameof(CanEditSettings), nameof(CanChangePoint), nameof(IsCounterSelectionLocked))]
     [NotifyCanExecuteChangedFor(
         nameof(StartCommand), nameof(StopCommand), nameof(ResetCommand), nameof(ExportCommand), nameof(FinishCommand),
-        nameof(AddPointCommand), nameof(RemovePointCommand), nameof(ResetAllCommand))]
+        nameof(AddPointCommand), nameof(RemovePointCommand), nameof(ResetAllCommand),
+        nameof(OpenInstrumentSettingsCommand), nameof(OpenFpgaSettingsCommand))]
     private bool _isMeasuring;
 
     /// <summary>Qué está pasando, en lenguaje del usuario.</summary>
@@ -108,10 +126,32 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     [ObservableProperty]
     private int _currentRowNumber;
 
+    /// <summary>Diferencia de arranque de la última fila medida con los dos contadores («FPGA − FCA3100: 3,4 ms»), o <c>null</c>.</summary>
+    [ObservableProperty]
+    private string? _lastStartSkewText;
+
+    /// <summary>Estado del FCA3100 para el chip del paso 1 («Listo para medir» o qué falta).</summary>
+    [ObservableProperty]
+    private string _fca3100StatusText = string.Empty;
+
+    /// <summary>Estado del contador FPGA para el chip del paso 1.</summary>
+    [ObservableProperty]
+    private string _fpgaStatusText = string.Empty;
+
+    /// <summary><c>true</c> si el FCA3100 está listo para medir (para disparadores de la vista, en vez de buscar «Listo» en el texto; QA4-005).</summary>
+    [ObservableProperty]
+    private bool _isFca3100Ready;
+
+    /// <summary><c>true</c> si el contador FPGA está listo para medir (en vez de buscar «Listo» en <see cref="FpgaStatusText"/>; QA4-005).</summary>
+    [ObservableProperty]
+    private bool _isFpgaReady;
+
     /// <summary>Crea la página.</summary>
     /// <param name="connection">Tarjeta de conexión (reutiliza el ViewModel del panel «Conexión FCA3100»).</param>
-    /// <param name="client">Contador (estado antes de iniciar).</param>
-    /// <param name="acquirer">Secuencia de una fila.</param>
+    /// <param name="client">FCA3100 (estado antes de iniciar).</param>
+    /// <param name="counters">Contadores registrados (FCA3100 y FPGA; estado de cada uno).</param>
+    /// <param name="fpgaClient">Contador FPGA (factor ppm aplicado), o <c>null</c> si no está registrado.</param>
+    /// <param name="acquirer">Secuencia de una fila con uno o varios contadores.</param>
     /// <param name="calibration">Guarda y audita los KF.</param>
     /// <param name="pointAudit">Audita la creación y la eliminación de puntos de caudal.</param>
     /// <param name="draftStore">Autoguardado del borrador.</param>
@@ -127,7 +167,9 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     public AcquisitionPageViewModel(
         Fca3100ConnectionViewModel connection,
         IFca3100Client client,
-        IRowAcquirer acquirer,
+        IEnumerable<IPulseCounter> counters,
+        IFpgaCounterClient? fpgaClient,
+        IMultiCounterRowAcquirer acquirer,
         ICalibrationService calibration,
         ICalibrationPointAudit pointAudit,
         ISeriesDraftStore draftStore,
@@ -143,6 +185,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     {
         Connection = connection;
         _client = client;
+        _counters = counters.ToList();
+        _fpgaClient = fpgaClient;
         _acquirer = acquirer;
         _calibration = calibration;
         _pointAudit = pointAudit;
@@ -156,8 +200,92 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         _headerSource = headerSource;
         _timeProvider = timeProvider;
         _logger = logger;
-        _selectedPoint = AddPoint(new FlowPointViewModel(1, DefaultRowCount));
+        _selectedPoint = AddPoint(new FlowPointViewModel(1, DefaultRowCount, SelectedCounters));
+        foreach (IPulseCounter counter in _counters)
+        {
+            counter.StateChanged += OnCounterStateChanged;
+        }
+
+        RefreshCounterStatus();
     }
+
+    /// <summary>Opciones del selector de contador del paso 1.</summary>
+    public static IReadOnlyList<CounterOption> CounterOptions => AvailableCounterOptions;
+
+    /// <summary>
+    /// Contador o contadores con los que se mide. Se fija al medir la primera fila (como método, KF, T y N): mientras está
+    /// bloqueado la asignación se ignora. Cambiarlo antes de medir rehace las lecturas vacías de todas las filas.
+    /// </summary>
+    public CounterSelection SelectedCounterSelection
+    {
+        get => _selectedCounterSelection;
+        set
+        {
+            if (value == _selectedCounterSelection || !Enum.IsDefined(value))
+            {
+                return;
+            }
+
+            if (IsCounterSelectionLocked && !_loading)
+            {
+                OnPropertyChanged(nameof(SelectedCounterSelection));
+                return;
+            }
+
+            _selectedCounterSelection = value;
+            foreach (FlowPointViewModel point in Points)
+            {
+                ApplyCounters(point);
+            }
+
+            OnPropertyChanged(nameof(SelectedCounterSelection));
+            OnPropertyChanged(nameof(UsesFca3100));
+            OnPropertyChanged(nameof(UsesFpga));
+            OnPropertyChanged(nameof(UsesBothCounters));
+            OnPropertyChanged(nameof(IsAnySimulated));
+            OnPropertyChanged(nameof(SimulationWarningText));
+            OnPropertyChanged(nameof(Rows));
+        }
+    }
+
+    /// <summary>Contadores de la selección, en orden FCA3100, FPGA.</summary>
+    public IReadOnlyList<CounterKind> SelectedCounters => CalibrationDocument.CountersOf(_selectedCounterSelection);
+
+    /// <summary><c>true</c> si no se puede cambiar el contador (hay filas medidas o se está midiendo).</summary>
+    public bool IsCounterSelectionLocked => !CanEditSettings;
+
+    /// <summary><c>true</c> si se mide con el FCA3100 (la vista muestra su chip y sus columnas).</summary>
+    public bool UsesFca3100 => SelectedCounters.Contains(CounterKind.Fca3100);
+
+    /// <summary><c>true</c> si se mide con el contador FPGA.</summary>
+    public bool UsesFpga => SelectedCounters.Contains(CounterKind.Fpga);
+
+    /// <summary><c>true</c> con «Ambos» (la tabla muestra un grupo de columnas por contador).</summary>
+    public bool UsesBothCounters => _selectedCounterSelection == CounterSelection.Both;
+
+    /// <summary>
+    /// <c>true</c> si alguno de los contadores elegidos (FCA3100, FPGA o los dos con «Ambos») es el simulador: sus pulsos son
+    /// inventados (QA4-004). Sustituye, para el aviso del paso 1, a <c>Connection.IsSimulated</c>, que solo mira el FCA3100.
+    /// </summary>
+    public bool IsAnySimulated => SimulatedCounters().Count > 0;
+
+    /// <summary>
+    /// Aviso «MODO SIMULACIÓN» que dice qué contador elegido es simulado («Contador FPGA en MODO SIMULACIÓN: …»), o
+    /// <c>null</c> si ninguno lo es.
+    /// </summary>
+    public string? SimulationWarningText => SimulatedCounters() switch
+    {
+        [] => null,
+        [CounterKind.Fca3100] => "FCA3100 en MODO SIMULACIÓN: los pulsos y las frecuencias del FCA3100 los genera el simulador, no son una medición real.",
+        [CounterKind.Fpga] => "Contador FPGA en MODO SIMULACIÓN: los pulsos y las frecuencias del contador FPGA los genera el simulador, no son una medición real.",
+        _ => "FCA3100 y contador FPGA en MODO SIMULACIÓN: los pulsos y las frecuencias de los dos contadores los genera el simulador, no son una medición real.",
+    };
+
+    /// <summary>
+    /// Tolerancia de la validación FPGA frente al FCA3100 [ppm]: la aplicada en el contador FPGA (de <c>fpga.json</c>) o
+    /// la de fábrica si no está conectado.
+    /// </summary>
+    public double ValidationTolerancePpm => _fpgaClient?.AppliedSettings?.ValidationTolerancePpm ?? CounterComparison.DefaultTolerancePpm;
 
     /// <summary>Conexión con el FCA3100 (estado, Buscar, Conectar, Armar).</summary>
     public Fca3100ConnectionViewModel Connection { get; }
@@ -272,6 +400,11 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
 
         _disposed = true;
         _measurementCancellation?.Cancel();
+        foreach (IPulseCounter counter in _counters)
+        {
+            counter.StateChanged -= OnCounterStateChanged;
+        }
+
         foreach (FlowPointViewModel point in Points)
         {
             DetachPoint(point);
@@ -347,11 +480,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     private async Task StartAsync()
     {
         var problems = new List<string>();
-        string? instrumentProblem = SeriesSettingsValidator.DescribeInstrumentProblem(_client.State, _client.LastError);
-        if (instrumentProblem is not null)
-        {
-            problems.Add(instrumentProblem);
-        }
+        problems.AddRange(DescribeCounterProblems(_selectedPoint));
 
         if (_lockedSettings is null)
         {
@@ -361,6 +490,12 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         if (problems.Count > 0)
         {
             _dialogs.ShowMessage("No se puede iniciar", "Antes de iniciar la medición:\n\n• " + string.Join("\n• ", problems), DialogKind.Warning);
+            return;
+        }
+
+        if (DescribeCorrectionChange(_selectedPoint) is { } correctionChange)
+        {
+            _dialogs.ShowMessage("No se puede iniciar", correctionChange, DialogKind.Warning);
             return;
         }
 
@@ -378,7 +513,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             }
 
             _lockedSettings = settings;
-            OnPropertyChanged(nameof(CanEditSettings));
+            RaiseSettingsLockChanged();
             IReadOnlyList<string> notes = SeriesSettingsValidator.ProcedureNotes(settings);
             ProcedureNotesText = notes.Count == 0 ? null : string.Join(" ", notes);
         }
@@ -415,7 +550,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     private async Task FinishAsync()
     {
         FlowPointViewModel point = _selectedPoint;
-        int completed = point.CompletedCount;
+        int completed = MeasuredRowCount(point);
         int pending = point.Rows.Count - completed;
         string subject = HasMultiplePoints ? $"el punto {point.Number}" : "la serie";
         string message = pending == 0
@@ -428,7 +563,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         }
 
         await StopAndWaitAsync().ConfigureAwait(true);
-        foreach (SeriesRowViewModel row in point.Rows.Where(row => !row.IsCompleted).ToList())
+        // Con «Ambos» se conservan las filas con una sola lectura completa: valen para ese contador (no para la comparación).
+        foreach (SeriesRowViewModel row in point.Rows.Where(row => !row.HasCompletedReading).ToList())
         {
             RemoveRow(point, row);
         }
@@ -446,7 +582,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     {
         FlowPointViewModel point = _selectedPoint;
         int number = point.Number;
-        int completed = point.CompletedCount;
+        int completed = MeasuredRowCount(point);
         bool several = HasMultiplePoints;
         string title = several ? "Restablecer el punto" : "Restablecer la tabla";
         string message = several
@@ -505,7 +641,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
 
         List<(int Number, int Completed)> measured = Points
             .Where(point => point.HasMeasuredRows)
-            .Select(point => (point.Number, point.CompletedCount))
+            .Select(point => (point.Number, MeasuredRowCount(point)))
             .ToList();
         foreach (FlowPointViewModel point in Points.ToList())
         {
@@ -513,7 +649,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             Points.Remove(point);
         }
 
-        _selectedPoint = AddPoint(new FlowPointViewModel(1, ParsedRowCountOrDefault()));
+        _selectedPoint = AddPoint(new FlowPointViewModel(1, ParsedRowCountOrDefault(), SelectedCounters));
         InfoText = null;
         await UnlockAndDeleteDraftAsync().ConfigureAwait(true);
         RaiseSelectedPointChanged();
@@ -529,7 +665,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     {
         // Copia automática del borrador tal como quedó al terminar los puntos anteriores, antes de empezar uno nuevo.
         await BackUpDraftAsync().ConfigureAwait(true);
-        FlowPointViewModel point = AddPoint(new FlowPointViewModel(Points.Count + 1, _lockedSettings!.RowCount));
+        FlowPointViewModel point = AddPoint(new FlowPointViewModel(Points.Count + 1, _lockedSettings!.RowCount, SelectedCounters));
         _selectedPoint = point;
         RaiseSelectedPointChanged();
         InfoText = null;
@@ -543,7 +679,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     {
         FlowPointViewModel point = _selectedPoint;
         int number = point.Number;
-        int completed = point.CompletedCount;
+        int completed = MeasuredRowCount(point);
         if (!_dialogs.Confirm(
                 "Eliminar el punto",
                 $"Se eliminará el punto {number} con sus {completed} fila(s) medida(s) y sus datos escritos a mano; los puntos siguientes se renumeran. Esta acción no se puede deshacer. ¿Eliminar el punto {number}?",
@@ -595,7 +731,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
 
         try
         {
-            await _exporter.ExportSeriesAsync(document, _headerSource.Create(), path).ConfigureAwait(true);
+            await _exporter.ExportSeriesAsync(document, _headerSource.Create(), _headerSource.CreateCounters(document), path).ConfigureAwait(true);
             _dialogs.ShowMessage("Tabla exportada", $"Se guardaron las mediciones de {document.Points.Count} punto(s) de caudal en:\n{path}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -609,18 +745,41 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanOpenCounterSettings))]
     private async Task OpenInstrumentSettingsAsync()
     {
+        // También se comprueba aquí: la barra lateral llama a ExecuteAsync directamente (QA4-002).
+        if (!CanOpenCounterSettings())
+        {
+            return;
+        }
+
         _windows.ShowFca3100ConnectionDialog();
 
         // El diálogo pudo cambiar y guardar la configuración: la tarjeta la vuelve a leer.
         await Connection.LoadCommand.ExecuteAsync(null).ConfigureAwait(true);
+        RefreshCounterStatus();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanOpenCounterSettings))]
+    private void OpenFpgaSettings()
+    {
+        if (!CanOpenCounterSettings())
+        {
+            return;
+        }
+
+        _windows.ShowFpgaConnectionDialog();
+        RefreshCounterStatus();
     }
 
     private bool CanStart() => !IsMeasuring && !_selectedPoint.IsFinished;
 
-    private bool CanFinish() => _selectedPoint.CompletedCount > 0 && !_selectedPoint.IsFinished;
+    // Durante una medición los diálogos de conexión no se abren: «Borrar alarmas», reconectar, desconectar o cambiar la
+    // configuración estropearían la fila en curso (QA4-002).
+    private bool CanOpenCounterSettings() => !IsMeasuring;
+
+    private bool CanFinish() => _selectedPoint.HasMeasuredRows && !_selectedPoint.IsFinished;
 
     private bool CanReset() => !IsMeasuring;
 
@@ -632,6 +791,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     private bool CanRemovePoint() => !IsMeasuring && Points.Count > 1;
 
     private bool CanExport() => !IsMeasuring && _lockedSettings is not null;
+
+    partial void OnIsMeasuringChanged(bool value) => Connection.IsMeasurementInProgress = value;
 
     partial void OnMethodChanged(CalibrationMethod value)
     {
@@ -661,49 +822,113 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         string ofPoint = HasMultiplePoints ? $" del punto {point.Number}" : string.Empty;
         foreach (SeriesRowViewModel row in point.Rows.Where(candidate => !candidate.IsCompleted).ToList())
         {
+            // Solo los contadores cuya lectura falta: con «Ambos», si uno falló antes, se repite solo ese.
+            IReadOnlyList<CounterKind> counters = row.PendingCounters;
             CurrentRowNumber = row.Number;
-            StatusText = string.Create(CultureInfo.CurrentCulture, $"{prefix}Midiendo la fila {row.Number} de {point.Rows.Count}…");
-            row.BeginMeasuring();
+            StatusText = string.Create(CultureInfo.CurrentCulture, $"{prefix}Midiendo la fila {row.Number} de {point.Rows.Count}{DescribeOnly(row, counters)}…");
+            row.BeginMeasuring(counters);
+            MultiCounterRowAcquisition acquisition;
             try
             {
-                RowAcquisition acquisition = await _acquirer.AcquireAsync(gate, progress => OnProgress(row, progress, gate), cancellationToken).ConfigureAwait(true);
-                string? missingPulses = DescribeMissingPulses(acquisition);
-                if (missingPulses is not null)
-                {
-                    row.MarkInvalid(missingPulses);
-                    await SaveDraftAsync().ConfigureAwait(true);
-                    StatusText = $"{prefix}La fila {row.Number} quedó inválida: {missingPulses}";
-                    _dialogs.ShowMessage("Fila sin pulsos", $"La fila {row.Number}{ofPoint} quedó inválida y no se usará en los cálculos.\n\n{missingPulses}", DialogKind.Warning);
-                    return;
-                }
-
-                row.Complete(acquisition, settings);
-                point.RefreshSummary();
-                RefreshCounters();
-                await SaveDraftAsync().ConfigureAwait(true);
+                acquisition = await _acquirer.AcquireAsync(counters, gate, progress => OnProgress(row, progress, gate), cancellationToken).ConfigureAwait(true);
             }
             catch (OperationCanceledException)
             {
-                row.ResetToPending();
+                row.ResetToPending(counters);
                 StatusText = $"{prefix}Medición detenida. Se descartó la fila {row.Number}; pulsa «Iniciar» para continuar desde ella.";
                 return;
             }
-            catch (InstrumentException ex)
+
+            List<(CounterKind Counter, string Title, string Message, bool Communication)> failures = ApplyOutcomes(row, acquisition, settings);
+            if (counters.Count > 1 && failures.Count == 0 && acquisition.StartSkewMilliseconds is { } skew)
             {
-                LogRowFailed(ex, row.Number);
-                row.MarkInvalid("Falla de comunicación: " + ex.Message);
-                await SaveDraftAsync().ConfigureAwait(true);
-                StatusText = $"{prefix}La fila {row.Number} quedó inválida por una falla de comunicación.";
-                _dialogs.ShowMessage(
-                    "Falla de comunicación con el FCA3100",
-                    $"La fila {row.Number}{ofPoint} quedó inválida y no se usará en los cálculos.\n\n{ex.Message}\n\nRevisa el cable USB y vuelve a conectar y armar el equipo; después pulsa «Iniciar» para repetir la fila.",
-                    DialogKind.Error);
+                row.StartSkewMilliseconds = skew;
+                LastStartSkewText = string.Create(CultureInfo.CurrentCulture, $"Diferencia de arranque FPGA − FCA3100 (fila {row.Number}): {skew:0.0} ms");
+            }
+
+            point.RefreshSummary();
+            RefreshCounters();
+            await SaveDraftAsync().ConfigureAwait(true);
+            if (failures.Count > 0)
+            {
+                ReportFailures(row, failures, prefix, ofPoint);
                 return;
             }
         }
 
         await ClosePointAsync(point).ConfigureAwait(true);
     }
+
+    /// <summary>Completa o invalida cada lectura de la fila según el resultado de su contador.</summary>
+    private List<(CounterKind Counter, string Title, string Message, bool Communication)> ApplyOutcomes(SeriesRowViewModel row, MultiCounterRowAcquisition acquisition, SeriesSettings settings)
+    {
+        var failures = new List<(CounterKind, string, string, bool)>();
+        foreach (CounterRowOutcome outcome in acquisition.Outcomes)
+        {
+            CounterReadingViewModel? reading = row.Reading(outcome.Counter);
+            if (reading is null)
+            {
+                continue;
+            }
+
+            if (!outcome.Succeeded)
+            {
+                LogRowFailed(outcome.Counter, row.Number, outcome.FailureKind);
+                string message = outcome.FailureMessage ?? "El contador no respondió.";
+                reading.MarkInvalid("Falla de comunicación: " + message);
+                failures.Add((outcome.Counter, $"Falla de comunicación con el {CalibrationDocument.CounterName(outcome.Counter)}", message, true));
+                continue;
+            }
+
+            if (DescribeMissingPulses(outcome.Acquisition!, outcome.Counter) is { } missingPulses)
+            {
+                reading.MarkInvalid(missingPulses);
+                failures.Add((outcome.Counter, "Fila sin pulsos", missingPulses, false));
+                continue;
+            }
+
+            reading.Complete(outcome.Acquisition!, outcome.Gate, outcome.Start, settings);
+        }
+
+        return failures;
+    }
+
+    private void ReportFailures(SeriesRowViewModel row, List<(CounterKind Counter, string Title, string Message, bool Communication)> failures, string prefix, string ofPoint)
+    {
+        bool several = row.Readings.Count > 1;
+        bool kept = several && row.HasCompletedReading;
+        string subject = several
+            ? $"La lectura del {string.Join(" y del ", failures.Select(failure => CalibrationDocument.CounterName(failure.Counter)))} de la fila {row.Number}{ofPoint}"
+            : $"La fila {row.Number}{ofPoint}";
+        string keptText = kept
+            ? $"\n\nLa lectura del {string.Join(" y del ", row.Readings.Where(reading => reading.IsCompleted).Select(reading => reading.CounterName))} sí es válida y se conserva: al pulsar «Iniciar» solo se repite la que falta (la fila quedará como «no simultánea»)."
+            : string.Empty;
+        string details = string.Join("\n\n", failures.Select(failure => failure.Message));
+        bool communication = failures.Any(failure => failure.Communication);
+        string advice = !communication
+            ? string.Empty
+            : failures.Any(failure => failure.Communication && failure.Counter == CounterKind.Fca3100)
+                ? "\n\nRevisa el cable USB y vuelve a conectar y armar el equipo; después pulsa «Iniciar» para repetir la fila."
+                : "\n\nRevisa el cable USB del contador FPGA y que el selector esté en AUTO; después pulsa «Iniciar» para repetir la lectura.";
+        StatusText = communication
+            ? $"{prefix}La fila {row.Number} quedó inválida por una falla de comunicación."
+            : $"{prefix}La fila {row.Number} quedó inválida: {details}";
+        if (kept)
+        {
+            StatusText = $"{prefix}Falta la lectura del {string.Join(" y del ", failures.Select(failure => CalibrationDocument.CounterName(failure.Counter)))} en la fila {row.Number}; pulsa «Iniciar» para repetir solo esa.";
+        }
+
+        string title = failures.Count == 1 ? failures[0].Title : "Falla en la medición";
+        _dialogs.ShowMessage(
+            title,
+            $"{subject} quedó inválida y no se usará en los cálculos.\n\n{details}{advice}{keptText}",
+            communication ? DialogKind.Error : DialogKind.Warning);
+    }
+
+    private static string DescribeOnly(SeriesRowViewModel row, IReadOnlyList<CounterKind> counters) =>
+        row.Readings.Count > counters.Count
+            ? " (solo " + string.Join(" y ", counters.Select(CalibrationDocument.CounterName)) + ")"
+            : string.Empty;
 
     private async Task ClosePointAsync(FlowPointViewModel point)
     {
@@ -718,14 +943,14 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             + $"Escribe la temperatura y la presión de cada fila{density}. {nextFlow}Cuando termines todos los puntos, pulsa «Siguiente».";
         _dialogs.ShowMessage(
             "Medición finalizada",
-            (HasMultiplePoints ? $"Medición del punto {point.Number} finalizada" : "Medición finalizada") + $" con {point.CompletedCount} fila(s) completa(s).\n\n" +
+            (HasMultiplePoints ? $"Medición del punto {point.Number} finalizada" : "Medición finalizada") + $" con {MeasuredRowCount(point)} fila(s) completa(s).\n\n" +
             "Completa en la tabla la temperatura y la presión del patrón y del IBP de cada fila" +
             (IsMassVolume ? ", escribe la densidad del patrón del punto junto a los KF" : string.Empty) + ".\n\n" +
             (canAddMore ? "Para medir otro caudal: ajusta la línea de flujo al nuevo caudal, pulsa «Siguiente caudal» y después «Iniciar».\n\n" : string.Empty) +
             "Cuando hayas medido todos los caudales, pulsa «Siguiente».");
     }
 
-    private void OnProgress(SeriesRowViewModel row, RowProgress progress, TimeSpan gate) => _dispatcher.Post(() =>
+    private void OnProgress(SeriesRowViewModel row, CounterRowProgress progress, TimeSpan gate) => _dispatcher.Post(() =>
     {
         if (_disposed)
         {
@@ -738,13 +963,107 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         _sessionService.RecordActivity();
     });
 
-    private static string? DescribeMissingPulses(RowAcquisition acquisition) => (acquisition.ReferencePulses, acquisition.UnderTestPulses) switch
+    private static string? DescribeMissingPulses(RowAcquisition acquisition, CounterKind counter) => counter == CounterKind.Fca3100
+        ? (acquisition.ReferencePulses, acquisition.UnderTestPulses) switch
+        {
+            (0, 0) => "No llegaron pulsos ni del patrón (A) ni del IBP (B). Revisa que haya caudal y las conexiones de las señales.",
+            (0, _) => "No llegaron pulsos del patrón (entrada A). Revisa la conexión y el nivel de disparo de la entrada A.",
+            (_, 0) => "No llegaron pulsos del IBP (entrada B). Revisa la conexión y el nivel de disparo de la entrada B.",
+            _ => null,
+        }
+        : (acquisition.ReferencePulses, acquisition.UnderTestPulses) switch
+        {
+            (0, 0) => "El contador FPGA no recibió pulsos ni del patrón (C1) ni del IBP (C2). Revisa que haya caudal y los BNC de la placa.",
+            (0, _) => "El contador FPGA no recibió pulsos del patrón (canal C1, BNC1). Revisa la conexión.",
+            (_, 0) => "El contador FPGA no recibió pulsos del IBP (canal C2, BNC2). Revisa la conexión.",
+            _ => null,
+        };
+
+    /// <summary>
+    /// Problemas de los contadores que deben medir las filas pendientes del punto (con «Ambos», si solo falta la lectura de
+    /// uno, el otro no hace falta que esté listo).
+    /// </summary>
+    private List<string> DescribeCounterProblems(FlowPointViewModel point)
     {
-        (0, 0) => "No llegaron pulsos ni del patrón (A) ni del IBP (B). Revisa que haya caudal y las conexiones de las señales.",
-        (0, _) => "No llegaron pulsos del patrón (entrada A). Revisa la conexión y el nivel de disparo de la entrada A.",
-        (_, 0) => "No llegaron pulsos del IBP (entrada B). Revisa la conexión y el nivel de disparo de la entrada B.",
-        _ => null,
-    };
+        HashSet<CounterKind> needed = point.Rows.Where(row => !row.IsCompleted).SelectMany(row => row.PendingCounters).ToHashSet();
+        var problems = new List<string>();
+        foreach (CounterKind counter in SelectedCounters.Where(needed.Contains))
+        {
+            string? problem = counter == CounterKind.Fca3100
+                ? SeriesSettingsValidator.DescribeInstrumentProblem(_client.State, _client.LastError)
+                : CounterOf(counter) is { } fpga ? fpga.NotReadyReason : "El contador FPGA no está disponible en esta instalación.";
+            if (problem is not null)
+            {
+                problems.Add(problem);
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>
+    /// Mensaje si el punto ya tiene lecturas del FPGA con otro factor ppm que el aplicado ahora (no se mezclan factores en un
+    /// mismo punto; docs/plan/dos-contadores.md §4.5), o <c>null</c>.
+    /// </summary>
+    private string? DescribeCorrectionChange(FlowPointViewModel point)
+    {
+        if (!UsesFpga || _fpgaClient?.AppliedSettings is not { } applied)
+        {
+            return null;
+        }
+
+        CounterReadingViewModel? measured = point.Rows
+            .Select(row => row.Reading(CounterKind.Fpga))
+            .FirstOrDefault(reading => reading is { IsCompleted: true });
+        if (measured is null || Math.Abs(measured.TimeBaseCorrectionPpm - applied.TimeBaseCorrectionPpm) < PpmComparisonTolerance)
+        {
+            return null;
+        }
+
+        string before = measured.TimeBaseCorrectionPpm.ToString("0.###", CultureInfo.CurrentCulture);
+        string now = applied.TimeBaseCorrectionPpm.ToString("0.###", CultureInfo.CurrentCulture);
+        return $"El factor de corrección del contador FPGA cambió de {before} a {now} ppm. Vuelve a poner {before} ppm o restablece el punto para medir con el nuevo.";
+    }
+
+    private IPulseCounter? CounterOf(CounterKind counter) => _counters.FirstOrDefault(candidate => candidate.Kind == counter);
+
+    private static int MeasuredRowCount(FlowPointViewModel point) => point.Rows.Count(row => row.HasCompletedReading);
+
+    private void ApplyCounters(FlowPointViewModel point)
+    {
+        point.Counters = SelectedCounters;
+        foreach (SeriesRowViewModel row in point.Rows)
+        {
+            row.SetCounters(SelectedCounters);
+        }
+
+        point.RefreshSummary();
+    }
+
+    private List<CounterKind> SimulatedCounters() =>
+        SelectedCounters.Where(kind => CounterOf(kind)?.IsSimulated ?? false).ToList();
+
+    private void RefreshCounterStatus()
+    {
+        Fca3100StatusText = CounterOf(CounterKind.Fca3100) is { } fca ? fca.NotReadyReason ?? "Listo para medir" : "No disponible";
+        FpgaStatusText = CounterOf(CounterKind.Fpga) is { } fpga ? fpga.NotReadyReason ?? "Listo para medir" : "No disponible";
+        IsFca3100Ready = CounterOf(CounterKind.Fca3100) is { NotReadyReason: null };
+        IsFpgaReady = CounterOf(CounterKind.Fpga) is { NotReadyReason: null };
+    }
+
+    private void OnCounterStateChanged(object? sender, EventArgs e) => _dispatcher.Post(() =>
+    {
+        if (!_disposed)
+        {
+            RefreshCounterStatus();
+        }
+    });
+
+    private void RaiseSettingsLockChanged()
+    {
+        OnPropertyChanged(nameof(CanEditSettings));
+        OnPropertyChanged(nameof(IsCounterSelectionLocked));
+    }
 
     private async Task<bool> TrySaveKFactorsAsync(SeriesSettings settings)
     {
@@ -780,7 +1099,9 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     private CalibrationDocument? BuildDocument()
     {
         SeriesSettings? settings = _lockedSettings ?? ParseSettings();
-        return settings is null ? null : new CalibrationDocument(settings, Points.Select(point => point.ToModel()).ToList());
+        return settings is null
+            ? null
+            : new CalibrationDocument(settings, Points.Select(point => point.ToModel()).ToList()) { Counters = _selectedCounterSelection };
     }
 
     private async Task SaveDraftAsync()
@@ -850,7 +1171,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     {
         _lockedSettings = null;
         ProcedureNotesText = null;
-        OnPropertyChanged(nameof(CanEditSettings));
+        LastStartSkewText = null;
+        RaiseSettingsLockChanged();
         int rows = ParsedRowCountOrDefault();
         foreach (FlowPointViewModel point in Points)
         {
@@ -879,6 +1201,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             UnderTestKFactorText = DecimalText.Format(draft.Settings.UnderTestKFactor);
             GateSecondsText = DecimalText.Format(draft.Settings.GateSeconds);
             RowCountText = draft.Settings.RowCount.ToString(CultureInfo.CurrentCulture);
+            SelectedCounterSelection = draft.Counters;
             foreach (FlowPointViewModel point in Points.ToList())
             {
                 DetachPoint(point);
@@ -887,13 +1210,13 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
 
             for (int index = 0; index < draft.Points.Count; index++)
             {
-                AddPoint(FlowPointViewModel.FromModel(index + 1, draft.Points[index]));
+                AddPoint(FlowPointViewModel.FromModel(index + 1, draft.Points[index], draft.SelectedCounters));
             }
 
             // Se vuelve al último punto: es donde el usuario estaba trabajando.
             _selectedPoint = Points[^1];
             _lockedSettings = draft.Settings;
-            OnPropertyChanged(nameof(CanEditSettings));
+            RaiseSettingsLockChanged();
             RaiseSelectedPointChanged();
             InfoText = Points.Count == 1
                 ? $"Se recuperó la serie guardada automáticamente ({CompletedSummary}). Pulsa «Restablecer» para empezar una nueva."
@@ -952,7 +1275,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
 
         while (point.Rows.Count < count)
         {
-            var row = new SeriesRowViewModel(point.Rows.Count + 1);
+            var row = new SeriesRowViewModel(point.Rows.Count + 1, point.Counters);
             row.PropertyChanged += OnRowPropertyChanged;
             point.Rows.Add(row);
         }
@@ -1065,8 +1388,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             ? null
             : "Escribe un número mayor que cero, con coma o punto decimal y sin separador de miles.";
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Falla de comunicación al medir la fila {RowNumber}.")]
-    private partial void LogRowFailed(Exception exception, int rowNumber);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Falla del contador {Counter} al medir la fila {RowNumber} ({FailureKind}).")]
+    private partial void LogRowFailed(CounterKind counter, int rowNumber, InstrumentErrorKind? failureKind);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "No se pudo guardar o borrar el borrador de la serie.")]
     private partial void LogDraftFailed(Exception exception);

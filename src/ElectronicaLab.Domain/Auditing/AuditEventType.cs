@@ -80,4 +80,10 @@ public enum AuditEventType
 
     /// <summary>Se eliminó un punto de caudal con sus filas (detalle: número del punto, filas medidas descartadas y puntos restantes).</summary>
     CalibrationPointRemoved,
+
+    /// <summary>
+    /// Cambio en la configuración de un instrumento de medición que afecta a los resultados (ADR 0012; detalle: contador y
+    /// valores anterior y nuevo, p. ej. «contador=FPGA; ppm=0->16; puerto=COM4->COM5»).
+    /// </summary>
+    InstrumentSettingsChanged,
 }

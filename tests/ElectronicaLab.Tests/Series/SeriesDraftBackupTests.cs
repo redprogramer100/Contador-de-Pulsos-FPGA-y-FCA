@@ -204,7 +204,7 @@ public sealed class SeriesDraftBackupTests : IDisposable
     public async Task Open_DraftFromANewerVersion_IsReportedAndQuarantined()
     {
         // Arrange
-        string json = """{ "Version": 3, "Algo": "nuevo" }""";
+        string json = """{ "Version": 4, "Algo": "nuevo" }""";
         await File.WriteAllTextAsync(_store.FilePath, json);
 
         // Act
@@ -220,7 +220,7 @@ public sealed class SeriesDraftBackupTests : IDisposable
     public async Task Save_OverADraftFromANewerVersion_KeepsACopyFirst()
     {
         // Arrange (QA3-010: ignorarlo y escribir encima lo destruía sin copia)
-        string json = """{ "Version": 3, "Algo": "nuevo" }""";
+        string json = """{ "Version": 4, "Algo": "nuevo" }""";
         await File.WriteAllTextAsync(_store.FilePath, json);
         Assert.Null(await _store.LoadAsync());
 
@@ -321,7 +321,7 @@ public sealed class SeriesDraftBackupTests : IDisposable
 
     private static CalibrationDocument Calibration(int rows, double density = 998.2) => new(
         SeriesTestData.Settings(CalibrationMethod.MassVolume, rows),
-        [new FlowPointDocument(Enumerable.Range(1, rows).Select(n => SeriesTestData.CompletedRow(n)).ToList(), true, density)]);
+        [FlowPointDocument.FromSeriesRows(Enumerable.Range(1, rows).Select(n => SeriesTestData.CompletedRow(n)).ToList(), true, density)]);
 
     private static string FixturePath(string name) => Path.Combine(AppContext.BaseDirectory, "Series", "Fixtures", name);
 }

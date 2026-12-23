@@ -5,6 +5,8 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using ElectronicaLab.Application.InstrumentLibrary;
+using ElectronicaLab.Application.Instruments.Counters;
+using ElectronicaLab.Application.Instruments.Fpga;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Infrastructure.Storage;
 using Microsoft.Extensions.Logging;
@@ -20,12 +22,18 @@ namespace ElectronicaLab.Infrastructure.Series;
 /// <remarks>
 /// <list type="bullet">
 /// <item>Formatos: la versión 1 (sin campo <c>Version</c>, o con <c>Version</c> ≤ 1) era una sola serie
-/// (<see cref="SeriesDocument"/>); la versión 2 (<see cref="CalibrationDocument.CurrentVersion"/>) es una lista de puntos de
-/// caudal. Un borrador de la versión 1 se convierte al leerlo en una calibración con un único «Punto 1». Uno de una versión
-/// más nueva que esta app no se carga (QA3-010).</item>
-/// <item>Copia del formato 1: antes de guardar encima de un borrador del formato 1 se copia tal cual a
-/// <see cref="LegacyBackupFileName"/> o, si ya existe una copia con otro contenido (de una migración anterior), a
-/// <c>serie-borrador.v1-AAAAMMDD-HHMMSS.json</c> (hora UTC). No se repite si ya hay una copia idéntica (QA3-001).</item>
+/// (<see cref="SeriesDocument"/>); la versión 2 era una lista de puntos de caudal medidos con el FCA3100; la versión 3
+/// (<see cref="CalibrationDocument.CurrentVersion"/>, ADR 0012) añade los contadores elegidos y una lectura por contador en
+/// cada fila. Al leerlos, la versión 1 pasa a una calibración con un único «Punto 1» y las versiones 1 y 2 quedan como
+/// «FCA3100» (cada fila con una lectura del FCA3100, tiempo crudo = tiempo usado, 0 ppm). Uno de una versión más nueva
+/// que esta app no se carga (QA3-010).</item>
+/// <item>Copia de los formatos anteriores: antes de guardar encima de un borrador del formato 1 o 2 se copia tal cual a
+/// <see cref="LegacyBackupFileName"/> o <see cref="Version2BackupFileName"/> o, si ya existe una copia con otro contenido
+/// (de una migración anterior), a <c>serie-borrador.v1-AAAAMMDD-HHMMSS.json</c> o <c>serie-borrador.v2-…</c> (hora UTC). No
+/// se repite si ya hay una copia idéntica (QA3-001).</item>
+/// <item>Validación del formato 3: las lecturas de cada fila son de contadores de la selección, sin repetir, y su factor
+/// ppm es finito y como mucho ±<see cref="FpgaCounterSettings.MaxCorrectionPpm"/>; si no, el borrador no se carga y va a
+/// cuarentena.</item>
 /// <item>Cuarentena: antes de guardar encima de un borrador dañado o de una versión más nueva se copia a
 /// <c>respaldos\serie-borrador.danado-AAAAMMDD-HHMMSS-hash.json</c> o <c>respaldos\serie-borrador.version-nueva-…</c>
 /// (una sola vez por contenido; no se rota). Si la copia no se puede hacer, no se escribe (QA3-002).</item>
@@ -46,6 +54,12 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
     /// <summary>Prefijo de las copias del formato 1 con fecha (cuando <see cref="LegacyBackupFileName"/> ya tiene otro contenido).</summary>
     public const string LegacyDatedBackupPrefix = "serie-borrador.v1-";
 
+    /// <summary>Copia intacta del borrador de la versión 2 (varios puntos, solo FCA3100), hecha la primera vez que se migra.</summary>
+    public const string Version2BackupFileName = "serie-borrador.v2.json";
+
+    /// <summary>Prefijo de las copias del formato 2 con fecha (cuando <see cref="Version2BackupFileName"/> ya tiene otro contenido).</summary>
+    public const string Version2DatedBackupPrefix = "serie-borrador.v2-";
+
     /// <summary>Prefijo de las copias automáticas en la carpeta de respaldos.</summary>
     public const string BackupPrefix = "serie-borrador-";
 
@@ -65,6 +79,9 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
 
     /// <summary>Versión más alta que todavía es el formato 1 (QA3-010: 0, negativas y 1 son formato 1).</summary>
     private const int LastVersion1 = 1;
+
+    /// <summary>Formato de varios puntos con un solo contador (FCA3100).</summary>
+    private const int Version2 = 2;
 
     /// <summary>Nombre de la densidad por fila en los borradores más antiguos de la versión 1.</summary>
     private const string LegacyRowDensityProperty = "ReferenceDensity";
@@ -106,6 +123,9 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
         /// <summary>Formato 1 válido (se migra al leerlo).</summary>
         Version1,
 
+        /// <summary>Formato 2 válido (se migra al leerlo).</summary>
+        Version2,
+
         /// <summary>No es JSON, está truncado o sus datos no son válidos.</summary>
         Unreadable,
 
@@ -118,6 +138,9 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
 
     /// <summary>Ruta de la copia del borrador de la versión 1.</summary>
     public string LegacyBackupPath => Path.Combine(_paths.DataDirectory, LegacyBackupFileName);
+
+    /// <summary>Ruta de la copia del borrador de la versión 2.</summary>
+    public string Version2BackupPath => Path.Combine(_paths.DataDirectory, Version2BackupFileName);
 
     /// <summary>Carpeta de las copias automáticas y de cuarentena (la misma que usa la biblioteca de instrumentos).</summary>
     public string BackupDirectory => Path.Combine(_paths.DataDirectory, InstrumentLibraryLoadCheck.BackupFolderName);
@@ -156,7 +179,7 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
             {
                 return kind switch
                 {
-                    DraftKind.Current or DraftKind.Version1 => new SeriesDraftOpenResult(SeriesDraftOpenStatus.Loaded, draft, CreateBackup(bytes)),
+                    DraftKind.Current or DraftKind.Version1 or DraftKind.Version2 => new SeriesDraftOpenResult(SeriesDraftOpenStatus.Loaded, draft, CreateBackup(bytes)),
                     DraftKind.NewerVersion => new SeriesDraftOpenResult(SeriesDraftOpenStatus.NewerVersion, null, Quarantine(bytes, kind)),
                     _ => new SeriesDraftOpenResult(SeriesDraftOpenStatus.Unreadable, null, Quarantine(bytes, kind)),
                 };
@@ -167,7 +190,7 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
                 LogCopyFailed(ex);
                 SeriesDraftOpenStatus status = kind switch
                 {
-                    DraftKind.Current or DraftKind.Version1 => SeriesDraftOpenStatus.Loaded,
+                    DraftKind.Current or DraftKind.Version1 or DraftKind.Version2 => SeriesDraftOpenStatus.Loaded,
                     DraftKind.NewerVersion => SeriesDraftOpenStatus.NewerVersion,
                     _ => SeriesDraftOpenStatus.Unreadable,
                 };
@@ -281,6 +304,7 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
                 JsonValue value when value.TryGetValue(out int version) => version switch
                 {
                     <= LastVersion1 => (DraftKind.Version1, MigrateVersion1(document)),
+                    Version2 => (DraftKind.Version2, MigrateVersion2(document)),
                     CalibrationDocument.CurrentVersion => (DraftKind.Current, document.Deserialize<CalibrationDocument>(JsonOptions)),
                     _ => (DraftKind.NewerVersion, LogNewerVersion(version)),
                 },
@@ -308,7 +332,7 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
     }
 
     /// <summary>
-    /// Antes de sustituir el borrador que hay en disco: si es del formato 1 se conserva una copia intacta; si está dañado o
+    /// Antes de sustituir el borrador que hay en disco: si es del formato 1 o 2 se conserva una copia intacta; si está dañado o
     /// es de una versión más nueva, se copia a cuarentena. Si la copia no se puede hacer, se lanza la excepción de E/S y no
     /// se escribe nada (el ViewModel lo registra y sigue midiendo).
     /// </summary>
@@ -323,7 +347,11 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
         DraftKind kind = Inspect(bytes).Kind;
         if (kind == DraftKind.Version1)
         {
-            KeepVersion1Copy(bytes);
+            KeepLegacyCopy(bytes, LegacyBackupFileName, LegacyDatedBackupPrefix);
+        }
+        else if (kind == DraftKind.Version2)
+        {
+            KeepLegacyCopy(bytes, Version2BackupFileName, Version2DatedBackupPrefix);
         }
         else if (kind != DraftKind.Current)
         {
@@ -342,18 +370,24 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
         return current.Length == last.Length && current.LastWriteTimeUtc == last.LastWriteUtc;
     }
 
-    /// <summary>Copia del formato 1 en la carpeta de datos (QA3-001): no sobrescribe una copia distinta ni repite una igual.</summary>
-    private void KeepVersion1Copy(byte[] bytes)
+    /// <summary>
+    /// Copia de un formato anterior en la carpeta de datos (QA3-001): no sobrescribe una copia distinta ni repite una igual.
+    /// </summary>
+    /// <param name="bytes">Contenido del borrador tal cual.</param>
+    /// <param name="fileName">Nombre de la primera copia (<c>serie-borrador.v1.json</c> o <c>serie-borrador.v2.json</c>).</param>
+    /// <param name="datedPrefix">Prefijo de las copias con fecha.</param>
+    private void KeepLegacyCopy(byte[] bytes, string fileName, string datedPrefix)
     {
-        IEnumerable<string> existing = Directory.EnumerateFiles(_paths.DataDirectory, LegacyDatedBackupPrefix + "*" + JsonExtension).Prepend(LegacyBackupPath);
+        string firstPath = Path.Combine(_paths.DataDirectory, fileName);
+        IEnumerable<string> existing = Directory.EnumerateFiles(_paths.DataDirectory, datedPrefix + "*" + JsonExtension).Prepend(firstPath);
         if (existing.Any(path => File.Exists(path) && SameContent(path, bytes)))
         {
             return;
         }
 
-        string name = File.Exists(LegacyBackupPath) || Directory.Exists(LegacyBackupPath)
-            ? UniqueName(_paths.DataDirectory, LegacyDatedBackupPrefix + Stamp(CopyTimestampFormat))
-            : LegacyBackupFileName;
+        string name = File.Exists(firstPath) || Directory.Exists(firstPath)
+            ? UniqueName(_paths.DataDirectory, datedPrefix + Stamp(CopyTimestampFormat))
+            : fileName;
         WriteNew(Path.Combine(_paths.DataDirectory, name), bytes);
         LogLegacyBackedUp(name);
     }
@@ -518,9 +552,30 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
         return CalibrationDocument.FromSeries(series);
     }
 
+    /// <summary>
+    /// Formato 2: varios puntos con filas de un solo contador → formato 3 con la selección «FCA3100» y una lectura del
+    /// FCA3100 por fila (tiempo crudo = tiempo usado, 0 ppm, sin hora de apertura ni diferencia de arranque).
+    /// </summary>
+    private static CalibrationDocument? MigrateVersion2(JsonObject document)
+    {
+        Version2Document? legacy = document.Deserialize<Version2Document>(JsonOptions);
+        if (legacy?.Settings is null || legacy.Points is null || legacy.Points.Any(point => point?.Rows is null || point.Rows.Any(row => row is null)))
+        {
+            return null;
+        }
+
+        return new CalibrationDocument(
+            legacy.Settings,
+            legacy.Points.Select(point => FlowPointDocument.FromSeriesRows(point.Rows, point.IsFinished, point.ReferenceDensity, point.AmbientInitial, point.AmbientFinal)).ToList())
+        {
+            Counters = CounterSelection.Fca3100,
+        };
+    }
+
     private static bool IsUsable(CalibrationDocument? draft)
     {
-        if (draft?.Settings is null || draft.Points is null || draft.Points.Count == 0 || draft.Points.Count > CalibrationDocument.MaxPoints)
+        if (draft?.Settings is null || draft.Points is null || draft.Points.Count == 0 || draft.Points.Count > CalibrationDocument.MaxPoints
+            || !Enum.IsDefined(draft.Counters))
         {
             return false;
         }
@@ -528,12 +583,34 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
         SeriesSettings settings = draft.Settings;
         bool settingsValid = IsPositive(settings.ReferenceKFactor) && IsPositive(settings.UnderTestKFactor) && IsPositive(settings.GateSeconds)
             && Enum.IsDefined(settings.Method);
-        return settingsValid && draft.Points.All(IsUsable);
+        IReadOnlyList<CounterKind> selected = draft.SelectedCounters;
+        return settingsValid && draft.Points.All(point => IsUsable(point, selected));
     }
 
-    private static bool IsUsable(FlowPointDocument? point) =>
+    private static bool IsUsable(FlowPointDocument? point, IReadOnlyList<CounterKind> selected) =>
         point?.Rows is not null && point.Rows.Count > 0 && point.Rows.Count <= SeriesSettingsValidator.MaxRowCount
-        && point.Rows.All(row => row is not null && Enum.IsDefined(row.Status) && (row.Status != SeriesRowStatus.Completed || row.Computed is not null));
+        && point.Rows.All(row => IsUsable(row, selected));
+
+    /// <summary>
+    /// Una fila del formato 3 vale si tiene lecturas, todas de contadores de la selección y sin repetir, con estado
+    /// conocido, cálculo si están completas y un factor ppm razonable.
+    /// </summary>
+    private static bool IsUsable(PointRow? row, IReadOnlyList<CounterKind> selected)
+    {
+        if (row?.Readings is null || row.Readings.Count == 0 || row.Readings.Any(reading => reading is null)
+            || row.StartSkewMilliseconds is { } skew && !double.IsFinite(skew))
+        {
+            return false;
+        }
+
+        List<CounterKind> counters = row.Readings.Select(reading => reading.Counter).ToList();
+        return counters.Distinct().Count() == counters.Count
+            && counters.All(selected.Contains)
+            && row.Readings.All(reading => Enum.IsDefined(reading.Status)
+                && (reading.Status != SeriesRowStatus.Completed || reading.Computed is not null)
+                && double.IsFinite(reading.TimeBaseCorrectionPpm)
+                && Math.Abs(reading.TimeBaseCorrectionPpm) <= FpgaCounterSettings.MaxCorrectionPpm);
+    }
 
     private static bool IsPositive(double value) => double.IsFinite(value) && value > 0;
 
@@ -561,18 +638,52 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
         return null;
     }
 
-    private static CalibrationDocument Normalize(CalibrationDocument draft) => draft with
+    private static CalibrationDocument Normalize(CalibrationDocument draft)
     {
-        Version = CalibrationDocument.CurrentVersion,
-        Points = draft.Points.Select(point => point with { Rows = NormalizeRows(point.Rows) }).ToList(),
-    };
+        IReadOnlyList<CounterKind> selected = draft.SelectedCounters;
+        return draft with
+        {
+            Version = CalibrationDocument.CurrentVersion,
+            Points = draft.Points.Select(point => point with { Rows = NormalizeRows(point.Rows, selected) }).ToList(),
+        };
+    }
 
-    // Una fila que quedó "midiendo" o inválida al cerrarse la app no tiene datos fiables: vuelve a estar pendiente.
-    private static List<SeriesRow> NormalizeRows(IReadOnlyList<SeriesRow> rows) => rows
-        .Select((row, index) => row.Status is SeriesRowStatus.Running or SeriesRowStatus.Invalid
-            ? row with { Number = index + 1, Status = SeriesRowStatus.Pending, Computed = null, Note = null }
-            : row with { Number = index + 1 })
+    /// <summary>
+    /// Renumera las filas, deja pendientes las lecturas que quedaron «midiendo» o inválidas al cerrarse la app (no tienen
+    /// datos fiables), completa con lecturas pendientes los contadores que falten y las ordena como la selección. La
+    /// diferencia de arranque solo se conserva si la fila sigue con todas sus lecturas completas.
+    /// </summary>
+    private static List<PointRow> NormalizeRows(IReadOnlyList<PointRow> rows, IReadOnlyList<CounterKind> selected) => rows
+        .Select((row, index) =>
+        {
+            List<CounterReading> readings = selected
+                .Select(counter => row.ReadingFor(counter) is { } reading ? NormalizeReading(reading) : CounterReading.Pending(counter))
+                .ToList();
+            bool keepSkew = selected.Count > 1 && readings.All(reading => reading.IsCompleted);
+            return row with { Number = index + 1, Readings = readings, StartSkewMilliseconds = keepSkew ? row.StartSkewMilliseconds : null };
+        })
         .ToList();
+
+    private static CounterReading NormalizeReading(CounterReading reading) =>
+        reading.Status is SeriesRowStatus.Running or SeriesRowStatus.Invalid ? CounterReading.Pending(reading.Counter) : reading;
+
+    /// <summary>Calibración del formato 2 (solo para migrarla).</summary>
+    /// <param name="Settings">Configuración común.</param>
+    /// <param name="Points">Puntos.</param>
+    private sealed record Version2Document(SeriesSettings Settings, IReadOnlyList<Version2Point> Points);
+
+    /// <summary>Punto del formato 2 (filas de un solo contador).</summary>
+    /// <param name="Rows">Filas.</param>
+    /// <param name="IsFinished">Terminado.</param>
+    /// <param name="ReferenceDensity">Densidad del patrón.</param>
+    /// <param name="AmbientInitial">Ambiente inicial.</param>
+    /// <param name="AmbientFinal">Ambiente final.</param>
+    private sealed record Version2Point(
+        IReadOnlyList<SeriesRow> Rows,
+        bool IsFinished,
+        double? ReferenceDensity = null,
+        AmbientReading? AmbientInitial = null,
+        AmbientReading? AmbientFinal = null);
 
     [GeneratedRegex(@"^serie-borrador-(?<stamp>\d{8}-\d{6}-\d{3})(-(?<n>\d{1,3}))?\.json$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex BackupNamePattern();
@@ -583,7 +694,7 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
     [LoggerMessage(Level = LogLevel.Warning, Message = "El borrador de la serie es de una versión más nueva ({Version}); se ignora sin modificarlo.")]
     private partial void LogUnsupportedVersion(int version);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Borrador del formato 1 copiado como {Name} antes de guardarlo con el formato de varios puntos.")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Borrador de un formato anterior copiado como {Name} antes de guardarlo con el formato actual.")]
     private partial void LogLegacyBackedUp(string name);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Copia de cuarentena del borrador que no se pudo abrir: {Name}.")]

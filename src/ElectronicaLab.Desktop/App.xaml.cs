@@ -6,6 +6,7 @@ using ElectronicaLab.Application.Authentication;
 using ElectronicaLab.Application.DependencyInjection;
 using ElectronicaLab.Application.Email;
 using ElectronicaLab.Application.Instruments;
+using ElectronicaLab.Application.Instruments.Fpga;
 using ElectronicaLab.Application.Persistence;
 using ElectronicaLab.Application.Accounts;
 using ElectronicaLab.Application.Security;
@@ -217,6 +218,9 @@ public partial class App : System.Windows.Application
         {
             // Nunca dejar la sesión VISA del FCA3100 abierta (se audita la desconexión antes de cerrar sesión).
             await services.GetRequiredService<IFca3100Client>().DisconnectAsync().WaitAsync(ShutdownTimeout).ConfigureAwait(false);
+
+            // Igual con el contador FPGA: se cancela una compuerta en curso (CLR) y se cierra el puerto serie.
+            await services.GetRequiredService<IFpgaCounterClient>().DisconnectAsync().WaitAsync(ShutdownTimeout).ConfigureAwait(false);
 
             if (services.GetRequiredService<ISessionService>().IsAuthenticated)
             {

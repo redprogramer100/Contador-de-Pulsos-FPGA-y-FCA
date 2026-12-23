@@ -25,10 +25,21 @@ public sealed partial class Fca3100ConnectionViewModel : ObservableObject, IDial
     private CancellationTokenSource _cancellation = new();
     private bool _disposed;
 
-    /// <summary>Recurso VISA elegido o escrito.</summary>
+    /// <summary>
+    /// Recurso VISA elegido de la lista de «Buscar» (<see cref="Resources"/>). Solo se puede conectar a un recurso que pase
+    /// <see cref="VisaResourcePolicy"/> (USB ::INSTR): nunca a un puerto serie como COM11, la CNC (QA4-001).
+    /// </summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
     private string _resourceName = string.Empty;
+
+    /// <summary>
+    /// <c>true</c> mientras el asistente mide (lo fija la página de adquisición). Bloquea Buscar, Conectar, Desconectar,
+    /// Aplicar y armar, Lectura de prueba y Restaurar: cualquiera de ellos estropearía la fila en curso (QA4-002).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SearchCommand), nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ApplyAndArmCommand), nameof(TestReadCommand), nameof(RestoreDefaultsCommand))]
+    private bool _isMeasurementInProgress;
 
     /// <summary>Estado de la conexión.</summary>
     [ObservableProperty]
@@ -172,9 +183,12 @@ public sealed partial class Fca3100ConnectionViewModel : ObservableObject, IDial
     {
         Fca3100Settings settings = await _settingsStore.LoadAsync().ConfigureAwait(true);
         LoadSettings(settings);
-        if (string.IsNullOrEmpty(_client.ResourceName) && !string.IsNullOrEmpty(settings.LastResource))
+
+        // El almacén ya descarta un LastResource no permitido; se comprueba otra vez por si llega de otra implementación.
+        if (string.IsNullOrEmpty(_client.ResourceName) && VisaResourcePolicy.IsAllowed(settings.LastResource))
         {
-            ResourceName = settings.LastResource;
+            ResourceName = settings.LastResource!;
+            OfferResource(ResourceName);
         }
 
         SyncFromClient();
@@ -187,7 +201,11 @@ public sealed partial class Fca3100ConnectionViewModel : ObservableObject, IDial
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private Task SearchAsync() => RunAsync("Buscando instrumentos…", async token =>
     {
-        IReadOnlyList<string> found = await _client.FindInstrumentsAsync(token).ConfigureAwait(true);
+        // La lista (no editable) solo ofrece recursos USB ::INSTR: un ASRL/COM nunca aparece aunque VISA lo devuelva.
+        List<string> found = (await _client.FindInstrumentsAsync(token).ConfigureAwait(true)).Where(VisaResourcePolicy.IsAllowed).ToList();
+
+        // Al vaciar la lista, la ComboBox enlazada pone la selección a null: se recuerda la elegida antes de buscar.
+        string? previous = ResourceName;
         Resources.Clear();
         foreach (string resource in found)
         {
@@ -200,10 +218,9 @@ public sealed partial class Fca3100ConnectionViewModel : ObservableObject, IDial
         }
         else
         {
-            if (string.IsNullOrWhiteSpace(ResourceName) || !found.Contains(ResourceName, StringComparer.OrdinalIgnoreCase))
-            {
-                ResourceName = found[0];
-            }
+            ResourceName = previous is not null && found.Contains(previous, StringComparer.OrdinalIgnoreCase)
+                ? found.First(resource => string.Equals(resource, previous, StringComparison.OrdinalIgnoreCase))
+                : found[0];
 
             InfoMessage = found.Count == 1 ? "Se encontró 1 instrumento. Pulsa «Conectar»." : $"Se encontraron {found.Count} instrumentos. Elige uno y pulsa «Conectar».";
         }
@@ -212,9 +229,9 @@ public sealed partial class Fca3100ConnectionViewModel : ObservableObject, IDial
     [RelayCommand]
     private void SelectResource(string? resource)
     {
-        if (!string.IsNullOrWhiteSpace(resource))
+        if (VisaResourcePolicy.IsAllowed(resource))
         {
-            ResourceName = resource;
+            ResourceName = resource!;
         }
     }
 
@@ -291,15 +308,24 @@ public sealed partial class Fca3100ConnectionViewModel : ObservableObject, IDial
         ? string.Create(CultureInfo.CurrentCulture, $"Conteo en {reading.Duration.TotalSeconds:0.###} s → A: {reading.PulsesA:N0} pulsos · B: {reading.PulsesB:N0} pulsos")
         : string.Create(CultureInfo.CurrentCulture, $"Frecuencia del canal {reading.FrequencyInput}: {reading.FrequencyHz:#,##0.######} Hz");
 
-    private bool IsIdle() => !IsBusy;
+    private bool IsIdle() => !IsBusy && !IsMeasurementInProgress;
 
-    private bool CanConnect() => !IsBusy && !string.IsNullOrWhiteSpace(ResourceName) && State is InstrumentConnectionState.Disconnected or InstrumentConnectionState.Error;
+    private bool CanConnect() => IsIdle() && VisaResourcePolicy.IsAllowed(ResourceName) && State is InstrumentConnectionState.Disconnected or InstrumentConnectionState.Error;
 
-    private bool CanDisconnect() => !IsBusy && IsConnected;
+    private bool CanDisconnect() => IsIdle() && IsConnected;
 
-    private bool CanArm() => !IsBusy && IsConnected;
+    private bool CanArm() => IsIdle() && IsConnected;
 
-    private bool CanTestRead() => !IsBusy && State == InstrumentConnectionState.Armed;
+    private bool CanTestRead() => IsIdle() && State == InstrumentConnectionState.Armed;
+
+    // La lista no es editable: el recurso restaurado (o el de la conexión actual) se añade para que se vea seleccionado.
+    private void OfferResource(string resource)
+    {
+        if (VisaResourcePolicy.IsAllowed(resource) && !Resources.Contains(resource, StringComparer.OrdinalIgnoreCase))
+        {
+            Resources.Add(resource);
+        }
+    }
 
     private async Task RunAsync(string busyText, Func<CancellationToken, Task> action)
     {
@@ -356,6 +382,7 @@ public sealed partial class Fca3100ConnectionViewModel : ObservableObject, IDial
         if (!string.IsNullOrEmpty(_client.ResourceName))
         {
             ResourceName = _client.ResourceName;
+            OfferResource(ResourceName);
         }
 
         if (State == InstrumentConnectionState.Error && !string.IsNullOrEmpty(_client.LastError) && string.IsNullOrEmpty(ErrorMessage))

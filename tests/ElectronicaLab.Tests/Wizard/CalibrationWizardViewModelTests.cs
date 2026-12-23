@@ -1,3 +1,4 @@
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Desktop.Services;
 using ElectronicaLab.Desktop.ViewModels.Wizard;
@@ -201,7 +202,7 @@ public sealed class CalibrationWizardViewModelTests
 
         // Assert
         await context.Exporter.Received(1).ExportResultsAsync(
-            Arg.Any<CalibrationDocument>(), Arg.Any<ExportHeader>(), Arg.Any<CalibrationInputs>(), Arg.Is<IReadOnlyList<PointCalculation>>(points => points.Count == 1 && points[0].IsValid),
+            Arg.Is<CalibrationResultsExport>(results => results.Calculations.Count == 1 && results.Calculations[0].Points.Count == 1 && results.Calculations[0].Points[0].IsValid && results.Comparison == null),
             @"C:\temp\resultado.xlsx", Arg.Any<CancellationToken>());
         context.Dialogs.Received(1).ShowMessage("Resultados exportados", Arg.Any<string>());
     }

@@ -1,4 +1,5 @@
 using ElectronicaLab.Application.InstrumentLibrary;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Desktop.ViewModels.Wizard;
 using ElectronicaLab.Tests.Wizard;
@@ -41,11 +42,13 @@ public sealed class WizardShortcutsQaTests
     {
         // Arrange: la segunda fila queda «midiendo» hasta que la prueba la libera.
         var release = new TaskCompletionSource<RowAcquisition>(TaskCreationOptions.RunContinuationsAsynchronously);
-        IRowAcquirer acquirer = WizardTestContext.DefaultAcquirer();
+        IMultiCounterRowAcquirer acquirer = Substitute.For<IMultiCounterRowAcquirer>();
         int calls = 0;
-        acquirer.AcquireAsync(default, default, default).ReturnsForAnyArgs(_ => ++calls == 2
-            ? release.Task
-            : Task.FromResult(new RowAcquisition(30_000, 30_090, TimeSpan.FromSeconds(120), 250, 250.75)));
+        acquirer.AcquireAsync(default!, default, default, default).ReturnsForAnyArgs(async _ =>
+        {
+            RowAcquisition row = ++calls == 2 ? await release.Task : new RowAcquisition(30_000, 30_090, TimeSpan.FromSeconds(120), 250, 250.75);
+            return new MultiCounterRowAcquisition([ScriptedRowAcquirer.Success(CounterKind.Fca3100, row)], null);
+        });
         using var context = new WizardTestContext(acquirer);
         CalibrationWizardViewModel wizard = context.CreateWizard();
         context.FillValidSettings(3, CalibrationMethod.VolumeVolume);

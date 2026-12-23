@@ -53,6 +53,7 @@ public sealed partial class MeasurementPanelViewModel : ObservableObject, IDispo
         _dialogService = dialogService;
         _logger = logger;
         Wizard = wizard;
+        Wizard.PropertyChanged += OnWizardPropertyChanged;
 
         UserSession? user = sessionService.Current;
         CurrentUserName = user?.UserName ?? string.Empty;
@@ -91,6 +92,7 @@ public sealed partial class MeasurementPanelViewModel : ObservableObject, IDispo
         }
 
         _disposed = true;
+        Wizard.PropertyChanged -= OnWizardPropertyChanged;
         Wizard.Dispose();
     }
 
@@ -129,8 +131,25 @@ public sealed partial class MeasurementPanelViewModel : ObservableObject, IDispo
         }
     }
 
-    [RelayCommand]
+    /// <summary>Abre «Conexión FCA3100» (no durante una medición: QA4-002).</summary>
+    /// <returns>Tarea.</returns>
+    [RelayCommand(CanExecute = nameof(CanOpenCounterConnections))]
     private Task OpenFca3100Connection() => Wizard.Acquisition.OpenInstrumentSettingsCommand.ExecuteAsync(null);
+
+    /// <summary>Abre «Conexión contador FPGA» (no durante una medición: QA4-002).</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenCounterConnections))]
+    private void OpenFpgaConnection() => Wizard.Acquisition.OpenFpgaSettingsCommand.Execute(null);
+
+    private bool CanOpenCounterConnections() => !Wizard.IsMeasuring;
+
+    private void OnWizardPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CalibrationWizardViewModel.IsMeasuring))
+        {
+            OpenFca3100ConnectionCommand.NotifyCanExecuteChanged();
+            OpenFpgaConnectionCommand.NotifyCanExecuteChanged();
+        }
+    }
 
     /// <summary>
     /// Abre «Configuración de patrones». Al guardar allí, el asistente recarga la biblioteca y recalcula los pasos 2 y 3

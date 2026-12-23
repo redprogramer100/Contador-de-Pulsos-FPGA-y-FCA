@@ -1,0 +1,64 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Plantillas de celda de los resultados por contador (pasos 2 y 3, ADR 0012). Se fusionan en las vistas (no en el tema)
+        porque usan conversores de Converters.xaml, que App.xaml fusiona después del tema. Contenido = PointSummaryRow de un
+        contador (CounterPairRow.Fca / .Fpga). Si el contador no se pudo calcular: «No calculado» en rojo con icono y el
+        motivo en el tooltip (el color nunca es la única señal).
+    -->
+
+    <!-- MF ± U(MF) -->
+    <DataTemplate x:Key="Template.CounterResult.MeterFactor">
+        <DockPanel ToolTip="{Binding StatusText}">
+            <Path x:Name="Alert" DockPanel.Dock="Left" Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.AlertCircle}" Width="13" Height="13"
+                  Fill="{StaticResource Brush.Danger}" Margin="0,0,5,0" Visibility="Collapsed" />
+            <TextBlock x:Name="Value" Style="{StaticResource Style.Text.Cell.Number}">
+                <TextBlock.Text>
+                    <MultiBinding Converter="{StaticResource ValueWithUncertaintyConverter}" ConverterParameter="0.00000|0.00000">
+                        <Binding Path="MeterFactor" />
+                        <Binding Path="MeterFactorUncertainty" />
+                    </MultiBinding>
+                </TextBlock.Text>
+            </TextBlock>
+        </DockPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsValid}" Value="False">
+                <Setter TargetName="Alert" Property="Visibility" Value="Visible" />
+                <Setter TargetName="Value" Property="Text" Value="No calculado" />
+                <Setter TargetName="Value" Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                <Setter TargetName="Value" Property="TextAlignment" Value="Left" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- E ± U(E) [%] -->
+    <DataTemplate x:Key="Template.CounterResult.Error">
+        <TextBlock Style="{StaticResource Style.Text.Cell.Number}" ToolTip="{Binding StatusText}">
+            <TextBlock.Text>
+                <MultiBinding Converter="{StaticResource ValueWithUncertaintyConverter}" ConverterParameter="+0.000;-0.000;0.000|0.000">
+                    <Binding Path="ErrorPercent" />
+                    <Binding Path="ErrorUncertaintyPercentPoints" />
+                </MultiBinding>
+            </TextBlock.Text>
+        </TextBlock>
+    </DataTemplate>
+
+    <!-- KF corregido [pulsos/L] -->
+    <DataTemplate x:Key="Template.CounterResult.KFactor">
+        <TextBlock Style="{StaticResource Style.Text.Cell.Number}"
+                   Text="{Binding CorrectedKFactor, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.0000'}" />
+    </DataTemplate>
+
+    <!-- Opción del selector «Ver detalle de»: punto con el color del contador + nombre legible (no el del enum). -->
+    <DataTemplate x:Key="Template.CounterOption">
+        <StackPanel Orientation="Horizontal">
+            <Ellipse x:Name="Dot" Width="9" Height="9" Fill="{StaticResource Brush.CounterFca}" Margin="0,0,8,0" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Converter={StaticResource CounterKindNameConverter}}" VerticalAlignment="Center" />
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding}" Value="Fpga">
+                <Setter TargetName="Dot" Property="Fill" Value="{StaticResource Brush.CounterFpga}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

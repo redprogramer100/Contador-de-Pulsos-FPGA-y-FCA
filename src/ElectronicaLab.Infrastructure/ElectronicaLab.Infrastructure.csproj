@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Adaptadores: EF Core SQLite, MailKit (SMTP), DPAPI, fuentes de medición (simulada; luego FCA3100 y FPGA). -->
+  <!-- Adaptadores: EF Core SQLite, MailKit (SMTP), DPAPI, fuentes de medición (simulada, FCA3100 por VISA y contador FPGA por puerto serie). -->
   <PropertyGroup>
     <!-- net8.0-windows: DPAPI (ProtectedData) y, más adelante, VISA solo existen en Windows. -->
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -18,7 +18,11 @@
     <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
     <PackageReference Include="MailKit" />
     <PackageReference Include="ClosedXML" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <PackageReference Include="System.IO.Ports" />
+    <!-- Solo para subir la dependencia transitiva vulnerable de MailKit (ver Directory.Packages.props). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
   <ItemGroup>
     <!-- Plantillas HTML de correo del diseñador (QA-014). LogicalName fijo para no depender del nombre de carpeta. -->

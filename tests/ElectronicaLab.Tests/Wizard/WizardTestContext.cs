@@ -1,6 +1,8 @@
 using ElectronicaLab.Application.Authentication;
 using ElectronicaLab.Application.InstrumentLibrary;
 using ElectronicaLab.Application.Instruments;
+using ElectronicaLab.Application.Instruments.Counters;
+using ElectronicaLab.Application.Instruments.Fpga;
 using ElectronicaLab.Application.Measurement;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Application.Session;
@@ -15,12 +17,18 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace ElectronicaLab.Tests.Wizard;
 
 /// <summary>
-/// Dobles de prueba del asistente. Por defecto el FCA3100 está armado y cada fila devuelve 30 000 / 30 090 pulsos en 120 s;
-/// el despachador de UI ejecuta en el acto y los diálogos de confirmación aceptan.
+/// Dobles de prueba del asistente. Por defecto el FCA3100 está armado, el contador FPGA conectado en AUTO sin alarmas (factor
+/// 0 ppm) y cada fila devuelve 30 000 / 30 090 pulsos en 120 s por contador; el despachador de UI ejecuta en el acto y los
+/// diálogos de confirmación aceptan.
 /// </summary>
 internal sealed class WizardTestContext : IDisposable
 {
-    public WizardTestContext(IRowAcquirer? acquirer = null, IFca3100Client? client = null, ICalibrationService? calibration = null, ISessionService? session = null)
+    public WizardTestContext(
+        IMultiCounterRowAcquirer? acquirer = null,
+        IFca3100Client? client = null,
+        ICalibrationService? calibration = null,
+        ISessionService? session = null,
+        IFpgaCounterClient? fpgaClient = null)
     {
         Client = client ?? Substitute.For<IFca3100Client>();
         if (client is null)
@@ -28,6 +36,17 @@ internal sealed class WizardTestContext : IDisposable
             Client.State.Returns(InstrumentConnectionState.Armed);
             Client.Identity.Returns(new InstrumentIdentity("Tektronix", "FCA3100", "SIM00001", "1.30"));
             Client.IsSimulated.Returns(true);
+        }
+
+        FpgaClient = fpgaClient ?? Substitute.For<IFpgaCounterClient>();
+        if (fpgaClient is null)
+        {
+            FpgaClient.State.Returns(InstrumentConnectionState.Connected);
+            FpgaClient.Identity.Returns(new InstrumentIdentity("ElectronicaLab", "ContadorFPGA", "SIM-FPGA", "1.0"));
+            FpgaClient.IsSimulated.Returns(true);
+            FpgaClient.Mode.Returns(FpgaMode.Auto);
+            FpgaClient.Alarms.Returns(FpgaAlarms.None);
+            FpgaClient.AppliedSettings.Returns(FpgaCounterSettings.Default);
         }
 
         Acquirer = acquirer ?? DefaultAcquirer();
@@ -47,14 +66,21 @@ internal sealed class WizardTestContext : IDisposable
         IFca3100SettingsStore settingsStore = Substitute.For<IFca3100SettingsStore>();
         settingsStore.LoadAsync(default).ReturnsForAnyArgs(Fca3100Settings.Default);
         var connection = new Fca3100ConnectionViewModel(Client, settingsStore, Dispatcher, NullLogger<Fca3100ConnectionViewModel>.Instance);
+        IPulseCounter[] counters =
+        [
+            new Fca3100PulseCounter(Client, Substitute.For<IFca3100GateControl>(), Clock),
+            new FpgaPulseCounter(FpgaClient, Clock),
+        ];
         Page = new AcquisitionPageViewModel(
-            connection, Client, Acquirer, Calibration, PointAudit, DraftStore, Exporter, Files, Dialogs, Session, Dispatcher, Windows,
-            new ExportHeaderSource(Session, Client, Clock), Clock, NullLogger<AcquisitionPageViewModel>.Instance);
+            connection, Client, counters, FpgaClient, Acquirer, Calibration, PointAudit, DraftStore, Exporter, Files, Dialogs, Session, Dispatcher, Windows,
+            new ExportHeaderSource(Session, Client, FpgaClient, Clock), Clock, NullLogger<AcquisitionPageViewModel>.Instance);
     }
 
     public IFca3100Client Client { get; }
 
-    public IRowAcquirer Acquirer { get; }
+    public IFpgaCounterClient FpgaClient { get; }
+
+    public IMultiCounterRowAcquirer Acquirer { get; }
 
     public ICalibrationService Calibration { get; }
 
@@ -78,10 +104,17 @@ internal sealed class WizardTestContext : IDisposable
 
     public AcquisitionPageViewModel Page { get; }
 
-    public static IRowAcquirer DefaultAcquirer()
+    /// <summary>Adquisidor sustituto: una fila normal por contador pedido (permite comprobar llamadas con NSubstitute).</summary>
+    public static IMultiCounterRowAcquirer DefaultAcquirer()
     {
-        IRowAcquirer acquirer = Substitute.For<IRowAcquirer>();
-        acquirer.AcquireAsync(default, default, default).ReturnsForAnyArgs(new RowAcquisition(30_000, 30_090, TimeSpan.FromSeconds(120), 250, 250.75));
+        IMultiCounterRowAcquirer acquirer = Substitute.For<IMultiCounterRowAcquirer>();
+        acquirer.AcquireAsync(default!, default, default, default).ReturnsForAnyArgs(call =>
+        {
+            IReadOnlyList<CounterKind> counters = call.ArgAt<IReadOnlyList<CounterKind>>(0);
+            return new MultiCounterRowAcquisition(
+                counters.Select(counter => ScriptedRowAcquirer.Success(counter, ScriptedRowAcquirer.NormalRow)).ToList(),
+                counters.Count > 1 ? ScriptedRowAcquirer.ScriptedStartSkewMilliseconds : null);
+        });
         return acquirer;
     }
 
@@ -115,7 +148,7 @@ internal sealed class WizardTestContext : IDisposable
         Exporter,
         Files,
         Dialogs,
-        new ExportHeaderSource(Session, Client, Clock),
+        new ExportHeaderSource(Session, Client, FpgaClient, Clock),
         Dispatcher,
         Clock,
         NullLogger<CalibrationWizardViewModel>.Instance);

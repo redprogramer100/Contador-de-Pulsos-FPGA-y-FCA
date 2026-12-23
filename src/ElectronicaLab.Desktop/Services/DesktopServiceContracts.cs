@@ -41,6 +41,9 @@ public interface IWindowService
     /// <summary>Abre el panel "Conexión FCA3100" (buscar, conectar, configurar y armar el contador). Añadido para el FCA3100.</summary>
     void ShowFca3100ConnectionDialog();
 
+    /// <summary>Abre el panel «Conexión contador FPGA» (puerto, modo, alarmas, factor ppm y lectura de prueba).</summary>
+    void ShowFpgaConnectionDialog();
+
     /// <summary>
     /// Abre la ventana modal «Configuración de patrones» (biblioteca de patrones e instrumentos auxiliares). Si hay cambios
     /// sin guardar, al cerrarla se pide confirmación.

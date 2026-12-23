@@ -1,5 +1,6 @@
 using System.Globalization;
 using ElectronicaLab.Application.Instruments;
+using ElectronicaLab.Application.Instruments.Counters;
 
 namespace ElectronicaLab.Application.Series;
 
@@ -300,12 +301,14 @@ public static class SeriesCompletionValidator
 }
 
 /// <summary>
-/// Comprueba que toda la calibración se puede pasar al cálculo (botón «Siguiente» de la página 1): aplica
-/// <see cref="SeriesCompletionValidator"/> a cada punto y dice en qué punto y fila falta cada dato.
+/// Comprueba que toda la calibración se puede pasar al cálculo (botón «Siguiente» de la página 1): aplica a cada punto las
+/// reglas de <see cref="SeriesCompletionValidator"/> y dice en qué punto y fila falta cada dato. Con un solo contador los
+/// mensajes son los de siempre; con «Ambos» la temperatura y la presión se piden una sola vez por fila (son del agua, las
+/// mismas para los dos contadores) y cada contador necesita al menos una lectura completa por punto.
 /// </summary>
 public static class CalibrationCompletionValidator
 {
-    /// <summary>Lista qué falta en cada punto; con un solo punto los mensajes son los de siempre (sin prefijo).</summary>
+    /// <summary>Lista qué falta en cada punto; con un solo punto los mensajes no llevan prefijo.</summary>
     /// <param name="calibration">Calibración.</param>
     /// <returns>Problemas; vacía si se puede avanzar.</returns>
     public static IReadOnlyList<string> Validate(CalibrationDocument calibration)
@@ -318,22 +321,86 @@ public static class CalibrationCompletionValidator
 
         if (calibration.Points.Count == 1)
         {
-            return SeriesCompletionValidator.Validate(calibration.PointSeries(0));
+            return ValidatePoint(calibration, 0);
         }
 
         var problems = new List<string>();
         for (int index = 0; index < calibration.Points.Count; index++)
         {
             int number = index + 1;
-            if (!calibration.Points[index].CompletedRows.Any())
+            if (!calibration.Points[index].HasMeasuredRows)
             {
                 problems.Add($"Punto {number}: todavía no tiene filas medidas. Selecciónalo y pulsa «Iniciar», o quítalo con «Eliminar punto».");
                 continue;
             }
 
-            problems.AddRange(SeriesCompletionValidator.Validate(calibration.PointSeries(index)).Select(problem => $"Punto {number} · {problem}"));
+            problems.AddRange(ValidatePoint(calibration, index).Select(problem => $"Punto {number} · {problem}"));
         }
 
         return problems;
+    }
+
+    /// <summary>Problemas de un punto (sin prefijo de punto).</summary>
+    /// <param name="calibration">Calibración.</param>
+    /// <param name="index">Índice del punto.</param>
+    /// <returns>Problemas.</returns>
+    private static List<string> ValidatePoint(CalibrationDocument calibration, int index)
+    {
+        FlowPointDocument point = calibration.Points[index];
+        IReadOnlyList<CounterKind> counters = calibration.SelectedCounters;
+        var problems = new List<string>();
+        List<PointRow> measured = point.Rows.Where(row => row.HasCompletedReading).ToList();
+        if (measured.Count == 0)
+        {
+            problems.Add("Todavía no hay ninguna fila medida: pulsa «Iniciar».");
+            return problems;
+        }
+
+        if (counters.Count > 1)
+        {
+            foreach (CounterKind counter in counters.Where(counter => !point.CompletedReadingsFor(counter).Any()))
+            {
+                problems.Add($"Todavía no hay ninguna lectura completa del {CalibrationDocument.CounterName(counter)}: pulsa «Iniciar» para medir con él.");
+            }
+        }
+
+        // Un punto terminado puede conservar filas con la lectura de un solo contador (el otro falló y se pulsó «Terminar»).
+        int notMeasured = point.Rows.Count(row => !row.IsCompleted && !(point.IsFinished && row.HasCompletedReading));
+        if (notMeasured > 0)
+        {
+            problems.Add(notMeasured == 1
+                ? "Falta 1 fila por medir: pulsa «Iniciar» para continuar o «Terminar» para cerrar la serie con las filas completas."
+                : $"Faltan {notMeasured} filas por medir: pulsa «Iniciar» para continuar o «Terminar» para cerrar la serie con las filas completas.");
+        }
+
+        if (calibration.RequiresReferenceDensity && !SeriesCompletionValidator.IsValidDensity(point.ReferenceDensity))
+        {
+            problems.Add(point.ReferenceDensity is null
+                ? "Falta la densidad del patrón (masa–volumen): escríbela junto a los KF, en kg/m³."
+                : string.Create(CultureInfo.CurrentCulture, $"La densidad del patrón no es válida: escribe un valor entre {SeriesCompletionValidator.MinDensity:0} y {SeriesCompletionValidator.MaxDensity:0} kg/m³."));
+        }
+
+        foreach (PointRow row in measured)
+        {
+            var missing = new List<string>();
+            AddIfInvalid(missing, SeriesCompletionValidator.IsValidTemperature(row.ReferenceTemperatureCelsius), "Temperatura patrón");
+            AddIfInvalid(missing, SeriesCompletionValidator.IsValidTemperature(row.UnderTestTemperatureCelsius), "Temperatura IBP");
+            AddIfInvalid(missing, SeriesCompletionValidator.IsValidPressure(row.ReferencePressureKilopascal), "Presión patrón");
+            AddIfInvalid(missing, SeriesCompletionValidator.IsValidPressure(row.UnderTestPressureKilopascal), "Presión IBP");
+            if (missing.Count > 0)
+            {
+                problems.Add($"Fila {row.Number}: falta o no es válido → {string.Join(", ", missing)}.");
+            }
+        }
+
+        return problems;
+    }
+
+    private static void AddIfInvalid(List<string> missing, bool isValid, string name)
+    {
+        if (!isValid)
+        {
+            missing.Add(name);
+        }
     }
 }

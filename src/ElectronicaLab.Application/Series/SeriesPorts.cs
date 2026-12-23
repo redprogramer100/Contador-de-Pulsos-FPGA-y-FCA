@@ -18,34 +18,34 @@ public interface ICalibrationExporter
 
     /// <summary>
     /// Exporta las mediciones de todos los puntos. El formato se decide por la extensión de <paramref name="path"/>:
-    /// <c>.xlsx</c> (hoja «Resumen» y una hoja por punto con las columnas de la tabla) o <c>.csv</c> (UTF-8 con BOM,
-    /// separador <c>;</c>, decimales de la cultura actual y columna «Punto»).
+    /// <c>.xlsx</c> (hoja «Resumen» y una hoja por punto con las columnas de la tabla; con «Ambos», una hoja por punto y
+    /// contador y la hoja «Comparación contadores» con los pulsos) o <c>.csv</c> (UTF-8 con BOM, separador <c>;</c>,
+    /// decimales de la cultura actual, columna «Punto» al principio y columna «Contador» al final de cada línea).
     /// </summary>
     /// <param name="calibration">Calibración.</param>
     /// <param name="header">Cabecera.</param>
+    /// <param name="counters">Identidad y factor ppm de cada contador de la selección (puede estar vacía).</param>
     /// <param name="path">Ruta elegida por el usuario.</param>
     /// <param name="cancellationToken">Cancelación.</param>
     /// <exception cref="NotSupportedException">Si la extensión no es <c>.xlsx</c> ni <c>.csv</c>.</exception>
-    Task ExportSeriesAsync(CalibrationDocument calibration, ExportHeader header, string path, CancellationToken cancellationToken = default);
+    Task ExportSeriesAsync(
+        CalibrationDocument calibration,
+        ExportHeader header,
+        IReadOnlyList<CounterExportInfo> counters,
+        string path,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Exporta a Excel la hoja «Resumen» (un renglón por punto: caudal, MF, E, KF corregido y U) y, por cada punto, sus
-    /// mediciones, MF y error y el presupuesto de incertidumbre.
+    /// Exporta a Excel la hoja «Resumen» (un renglón por punto y contador: caudal, MF, E, KF corregido y U), por cada punto
+    /// y contador sus mediciones, MF y error y el presupuesto de incertidumbre, la hoja «Gráficas» (gráficas nativas de
+    /// Excel: error y MF frente al caudal, una serie por contador) y, con «Ambos», «Comparación contadores» y «Validación
+    /// FPGA». Con un solo contador las hojas y columnas son las de siempre más «Gráficas» al final.
     /// </summary>
-    /// <param name="calibration">Calibración.</param>
-    /// <param name="header">Cabecera.</param>
-    /// <param name="inputs">Datos comunes del cálculo (patrón, sensores, T. de referencia, k).</param>
-    /// <param name="points">Resultado de cada punto (<see cref="MultiPointCalculation.CalculateAll"/>).</param>
+    /// <param name="results">Calibración, cabecera, contadores, datos del cálculo, resultados por contador y comparación.</param>
     /// <param name="path">Ruta <c>.xlsx</c>.</param>
     /// <param name="cancellationToken">Cancelación.</param>
     /// <exception cref="NotSupportedException">Si la extensión no es <c>.xlsx</c>.</exception>
-    Task ExportResultsAsync(
-        CalibrationDocument calibration,
-        ExportHeader header,
-        CalibrationInputs inputs,
-        IReadOnlyList<PointCalculation> points,
-        string path,
-        CancellationToken cancellationToken = default);
+    Task ExportResultsAsync(CalibrationResultsExport results, string path, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

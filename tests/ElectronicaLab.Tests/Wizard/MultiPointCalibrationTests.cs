@@ -1,5 +1,6 @@
 using ElectronicaLab.Application.Auditing;
 using ElectronicaLab.Application.Instruments;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Application.Session;
 using ElectronicaLab.Desktop.Services;
@@ -64,7 +65,7 @@ public sealed class MultiPointCalibrationTests
             NullLogger<Fca3100Client>.Instance);
         await client.ConnectAsync(SimulatedFca3100Transport.SimulatedResource);
         await client.ArmAsync(Fca3100Settings.Default);
-        using var context = new WizardTestContext(new Fca3100RowAcquirer(client, clock), client);
+        using var context = new WizardTestContext(new MultiCounterRowAcquirer([new Fca3100PulseCounter(client, client, clock)], clock), client);
         CalibrationWizardViewModel wizard = context.CreateWizard();
         context.FillValidSettings(rows: 2);
         context.Page.GateSecondsText = "2";
@@ -402,9 +403,9 @@ public sealed class MultiPointCalibrationTests
         var draft = new CalibrationDocument(
             series.Settings,
             [
-                new FlowPointDocument(series.Rows, true, 998.1, new AmbientReading(18, 50, 654)),
-                new FlowPointDocument(series.Rows, true, 998.3),
-                new FlowPointDocument([series.Rows[0], SeriesTestData.PendingRow(2)], false, 998.4),
+                FlowPointDocument.FromSeriesRows(series.Rows, true, 998.1, new AmbientReading(18, 50, 654)),
+                FlowPointDocument.FromSeriesRows(series.Rows, true, 998.3),
+                FlowPointDocument.FromSeriesRows([series.Rows[0], SeriesTestData.PendingRow(2)], false, 998.4),
             ]);
         context.DraftStore.LoadAsync(default).ReturnsForAnyArgs(draft);
 
@@ -420,8 +421,8 @@ public sealed class MultiPointCalibrationTests
         Assert.Contains("3 puntos", context.Page.InfoText, StringComparison.Ordinal);
         // Lo medido vuelve idéntico (las T/P de los datos de prueba, como 20,1 + 0,1, se muestran con 6 decimales).
         Assert.Equal(
-            draft.Points.SelectMany(point => point.Rows).Select(row => (row.Status, row.ReferencePulses, row.UnderTestPulses, row.Computed)),
-            context.Page.CurrentDocument!.Points.SelectMany(point => point.Rows).Select(row => (row.Status, row.ReferencePulses, row.UnderTestPulses, row.Computed)));
+            draft.Points.SelectMany(point => point.Rows).Select(row => row.ToSeriesRow(CounterKind.Fca3100)).Select(row => (row.Status, row.ReferencePulses, row.UnderTestPulses, row.Computed)),
+            context.Page.CurrentDocument!.Points.SelectMany(point => point.Rows).Select(row => row.ToSeriesRow(CounterKind.Fca3100)).Select(row => (row.Status, row.ReferencePulses, row.UnderTestPulses, row.Computed)));
     }
 
     [Fact]
@@ -440,6 +441,7 @@ public sealed class MultiPointCalibrationTests
         await context.Exporter.Received(1).ExportSeriesAsync(
             Arg.Is<CalibrationDocument>(doc => doc.Points.Count == 3 && doc.Points.All(point => point.CompletedRows.Count() == 2)),
             Arg.Any<ExportHeader>(),
+            Arg.Any<IReadOnlyList<CounterExportInfo>>(),
             @"C:\temp\serie.xlsx",
             Arg.Any<CancellationToken>());
     }
@@ -568,10 +570,8 @@ public sealed class MultiPointCalibrationTests
 
         // Assert
         await context.Exporter.Received(1).ExportResultsAsync(
-            Arg.Is<CalibrationDocument>(doc => doc.Points.Count == 3),
-            Arg.Any<ExportHeader>(),
-            Arg.Any<CalibrationInputs>(),
-            Arg.Is<IReadOnlyList<PointCalculation>>(points => points.Count == 3 && points.All(point => point.IsValid)),
+            Arg.Is<CalibrationResultsExport>(results => results.Calibration.Points.Count == 3
+                && results.Calculations.Single().Points.Count == 3 && results.Calculations.Single().Points.All(point => point.IsValid)),
             @"C:\temp\resultado.xlsx",
             Arg.Any<CancellationToken>());
     }

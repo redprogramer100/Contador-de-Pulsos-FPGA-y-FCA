@@ -44,6 +44,11 @@ public static class Fca3100SettingsValidator
             errors.Add("El canal de frecuencia debe ser A o B.");
         }
 
+        if (settings.LastResource is not null && !VisaResourcePolicy.IsAllowed(settings.LastResource))
+        {
+            errors.Add(VisaResourcePolicy.Message);
+        }
+
         return new Fca3100ValidationResult(errors, warnings);
     }
 

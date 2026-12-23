@@ -229,18 +229,15 @@
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Buscar" Style="{StaticResource Style.Button.Secondary}" Command="{Binding SearchCommand}"
                                     Margin="8,0,0,0" MinWidth="90" ToolTip="Buscar instrumentos Tektronix conectados por USB" />
-                            <TextBox Text="{Binding ResourceName, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Font.Mono}" FontSize="12.5"
-                                     AutomationProperties.Name="Recurso VISA" ToolTip="Recurso VISA, p. ej. USB0::0x0699::0x3001::C012345::INSTR" />
+                            <!-- QA4-001: lista NO editable, poblada por «Buscar» (solo recursos USB ::INSTR). No se puede escribir un
+                                 recurso a mano: así nunca se llega a ASRL11::INSTR / COM11 (la CNC). -->
+                            <ComboBox ItemsSource="{Binding Resources}" SelectedItem="{Binding ResourceName, Mode=TwoWay}" IsEditable="False"
+                                      FontFamily="{StaticResource Font.Mono}" FontSize="12.5" MinHeight="32" VerticalContentAlignment="Center"
+                                      AutomationProperties.Name="Instrumento VISA encontrado"
+                                      ToolTip="Pulsa «Buscar» y elige el FCA3100 de la lista (solo instrumentos USB)" />
                         </DockPanel>
-                        <ItemsControl ItemsSource="{Binding Resources}" Margin="0,8,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Content="{Binding}" Style="{StaticResource Style.Button.Nav}" MinHeight="32" FontFamily="{StaticResource Font.Mono}" FontSize="12"
-                                            Command="{Binding DataContext.SelectResourceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}" ToolTip="Usar este instrumento" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <TextBlock Text="Pulsa «Buscar» para ver los instrumentos USB conectados y elige uno de la lista." Style="{StaticResource Style.Text.Caption}"
+                                   TextWrapping="Wrap" Margin="0,6,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                             <Button Content="Conectar" Style="{StaticResource Style.Button.Primary}" Command="{Binding ConnectCommand}" MinWidth="120"
                                     behaviors:FieldAssist.Icon="{StaticResource Icon.Play}" />

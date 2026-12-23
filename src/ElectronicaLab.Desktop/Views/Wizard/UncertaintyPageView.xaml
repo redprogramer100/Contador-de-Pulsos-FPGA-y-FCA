@@ -15,6 +15,10 @@
         Pensada para 1366×768: resumen con altura acotada y presupuesto/avisos en el mismo espacio (conmutador).
     -->
     <UserControl.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="/ElectronicaLab;component/Themes/CounterResults.xaml" />
+        </ResourceDictionary.MergedDictionaries>
         <Style x:Key="FieldLabel" TargetType="Label" BasedOn="{StaticResource {x:Type Label}}">
             <Setter Property="Margin" Value="0,8,0,4" />
             <Setter Property="Padding" Value="0" />
@@ -32,8 +36,43 @@
                 <DataTrigger Binding="{Binding HasMultiplePoints}" Value="True">
                     <Setter Property="Visibility" Value="Visible" />
                 </DataTrigger>
+                <!-- Con dos contadores lo sustituye «Resultados por contador», que también sirve para elegir el punto. -->
+                <DataTrigger Binding="{Binding HasMultipleCounters}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <!-- Vista «Diferencias entre contadores» del detalle (solo presentación). -->
+        <Style x:Key="DifferencesDetail" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsChecked, ElementName=DifferencesView}" Value="True" />
+                        <Condition Binding="{Binding HasComparison}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Con la validación abierta (información secundaria, abajo), el conmutador y el presupuesto se pliegan para que la
+             validación quepa entera a 1366×768; al cerrarla vuelven. -->
+        <Style x:Key="HiddenWhileValidationOpen" TargetType="FrameworkElement">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsExpanded, ElementName=ValidationPanel}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Celdas de número compactas de la validación -->
+        <Style x:Key="CompactGrid" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="MinRowHeight" Value="25" />
+            <Setter Property="FontSize" Value="12.5" />
+        </Style>
+        </ResourceDictionary>
     </UserControl.Resources>
 
     <Grid>
@@ -41,6 +80,10 @@
             <ColumnDefinition Width="330" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
         <!-- ===================== Entradas ===================== -->
         <Border Grid.Column="0" Style="{StaticResource Style.Card}" Padding="16,14" Margin="0,0,8,0">
@@ -136,33 +179,114 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" MinHeight="120" />
+                <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
             <!-- Resumen por punto: elige el punto cuyo resultado, presupuesto y ambiente se muestran (selección compartida con el paso 2) -->
-            <StackPanel Grid.Row="0" Margin="0,0,0,12" Style="{StaticResource MultiPointOnly}">
+        <StackPanel Grid.Row="0">
+            <!--
+                Con «Ambos» (ADR 0012): un renglón por punto con los dos contadores lado a lado (azul = FCA3100, violeta = FPGA)
+                y la diferencia de error al final. Elegir un renglón elige el punto del detalle (como la tabla resumen).
+            -->
+            <StackPanel Margin="0,0,0,12" Visibility="{Binding HasMultipleCounters, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <DockPanel Margin="2,0,2,6">
                     <TextBlock DockPanel.Dock="Right" Text="Elige un punto (clic o ↑ ↓)" Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Bottom" />
-                    <TextBlock Text="RESUMEN POR PUNTO DE CAUDAL" Style="{StaticResource Style.Text.Overline}" VerticalAlignment="Bottom" />
+                    <TextBlock Text="RESULTADOS POR CONTADOR" Style="{StaticResource Style.Text.Overline}" VerticalAlignment="Bottom" />
                 </DockPanel>
-                <!-- Anchos fijos y una última columna * con mínimo (no se colapsan); con más de 3 puntos desplaza en vertical -->
-                <DataGrid ItemsSource="{Binding PointSummaries}" SelectedIndex="{Binding SelectedPointIndex, Mode=TwoWay}" IsReadOnly="True" SelectionMode="Single"
-                          RowStyle="{StaticResource Style.DataGridRow.PointSummary}" MinRowHeight="30" MaxHeight="140"
-                          AutomationProperties.AutomationId="UncertaintyPointSummaryGrid" AutomationProperties.Name="Resumen por punto de caudal"
-                          AutomationProperties.HelpText="Un renglón por punto. El renglón elegido es el punto cuyo resultado y presupuesto se muestran.">
+                <DataGrid SelectedIndex="{Binding SelectedPointIndex, Mode=TwoWay}" IsReadOnly="True" SelectionMode="Single"
+                          RowStyle="{StaticResource Style.DataGridRow.PointSummary}" MinRowHeight="30" MaxHeight="130"
+                          AutomationProperties.AutomationId="UncertaintyCounterSummaryGrid" AutomationProperties.Name="Resultados por punto y contador"
+                          AutomationProperties.HelpText="Un renglón por punto con el FCA3100 y el contador FPGA lado a lado. El renglón elegido es el punto del detalle.">
+                    <DataGrid.ItemsSource>
+                        <MultiBinding Converter="{StaticResource CounterPairsConverter}">
+                            <Binding Path="CounterSummaries" />
+                            <Binding Path="ComparisonRows" />
+                        </MultiBinding>
+                    </DataGrid.ItemsSource>
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Punto" Width="82" CellTemplate="{StaticResource Template.PointSummary.NumberCell}" />
-                        <DataGridTextColumn Header="Caudal IBP [L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="80" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="MF" Binding="{Binding MeterFactor, StringFormat=0.00000}" Width="74" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="U(MF)" Binding="{Binding MeterFactorUncertainty, StringFormat=0.00000}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="Error E [%]" Binding="{Binding ErrorPercent, StringFormat=+0.000;-0.000;0.000}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="U(E) [%]" Binding="{Binding ErrorUncertaintyPercentPoints, StringFormat=0.000}" Width="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="KF corregido [pulsos/L]" Binding="{Binding CorrectedKFactor, StringFormat=0.0000}" Width="86" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTextColumn Header="U [%]" Binding="{Binding UncertaintyPercent, StringFormat=0.000}" Width="56" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
-                        <DataGridTemplateColumn Header="Estado" Width="*" MinWidth="108" CellTemplate="{StaticResource Template.PointSummary.StatusCell}" />
+                        <DataGridTemplateColumn Header="Punto" Width="78" CellTemplate="{StaticResource Template.PointSummary.NumberCell}" />
+                        <DataGridTextColumn Header="Caudal IBP&#x0a;[L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTemplateColumn Width="136" HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fca}" CellStyle="{StaticResource Style.DataGridCell.Fca.First}">
+                            <DataGridTemplateColumn.Header>
+                                <StackPanel>
+                                    <TextBlock Text="FCA3100" Style="{StaticResource Style.Text.CounterGroup.Fca}" />
+                                    <TextBlock Text="MF ± U" TextWrapping="Wrap" TextAlignment="Center" />
+                                </StackPanel>
+                            </DataGridTemplateColumn.Header>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ContentControl Content="{Binding Fca}" ContentTemplate="{StaticResource Template.CounterResult.MeterFactor}" Focusable="False" HorizontalContentAlignment="Stretch" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="106" HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fca}" CellStyle="{StaticResource Style.DataGridCell.Fca}">
+                            <DataGridTemplateColumn.Header>
+                                <StackPanel>
+                                    <TextBlock Text="FCA3100" Style="{StaticResource Style.Text.CounterGroup.Fca}" />
+                                    <TextBlock Text="E ± U [%]" TextWrapping="Wrap" TextAlignment="Center" />
+                                </StackPanel>
+                            </DataGridTemplateColumn.Header>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ContentControl Content="{Binding Fca}" ContentTemplate="{StaticResource Template.CounterResult.Error}" Focusable="False" HorizontalContentAlignment="Stretch" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="136" HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fpga}" CellStyle="{StaticResource Style.DataGridCell.Fpga.First}">
+                            <DataGridTemplateColumn.Header>
+                                <StackPanel>
+                                    <TextBlock Text="CONTADOR FPGA" Style="{StaticResource Style.Text.CounterGroup.Fpga}" />
+                                    <TextBlock Text="MF ± U" TextWrapping="Wrap" TextAlignment="Center" />
+                                </StackPanel>
+                            </DataGridTemplateColumn.Header>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ContentControl Content="{Binding Fpga}" ContentTemplate="{StaticResource Template.CounterResult.MeterFactor}" Focusable="False" HorizontalContentAlignment="Stretch" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="106" HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fpga}" CellStyle="{StaticResource Style.DataGridCell.Fpga}">
+                            <DataGridTemplateColumn.Header>
+                                <StackPanel>
+                                    <TextBlock Text="CONTADOR FPGA" Style="{StaticResource Style.Text.CounterGroup.Fpga}" />
+                                    <TextBlock Text="E ± U [%]" TextWrapping="Wrap" TextAlignment="Center" />
+                                </StackPanel>
+                            </DataGridTemplateColumn.Header>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ContentControl Content="{Binding Fpga}" ContentTemplate="{StaticResource Template.CounterResult.Error}" Focusable="False" HorizontalContentAlignment="Stretch" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Δ E (FPGA − FCA) [puntos %]" Binding="{Binding Comparison.ErrorDifference, StringFormat=+0.000;-0.000;0.000}" Width="*" MinWidth="70"
+                                            ElementStyle="{StaticResource Style.Text.Cell.Number}" />
                     </DataGrid.Columns>
                 </DataGrid>
             </StackPanel>
+                <StackPanel Margin="0,0,0,12" Style="{StaticResource MultiPointOnly}">
+                    <DockPanel Margin="2,0,2,6">
+                        <TextBlock DockPanel.Dock="Right" Text="Elige un punto (clic o ↑ ↓)" Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Bottom" />
+                        <TextBlock Text="RESUMEN POR PUNTO DE CAUDAL" Style="{StaticResource Style.Text.Overline}" VerticalAlignment="Bottom" />
+                    </DockPanel>
+                    <!-- Anchos fijos y una última columna * con mínimo (no se colapsan); con más de 3 puntos desplaza en vertical -->
+                    <DataGrid ItemsSource="{Binding PointSummaries}" SelectedIndex="{Binding SelectedPointIndex, Mode=TwoWay}" IsReadOnly="True" SelectionMode="Single"
+                              RowStyle="{StaticResource Style.DataGridRow.PointSummary}" MinRowHeight="30" MaxHeight="140"
+                              AutomationProperties.AutomationId="UncertaintyPointSummaryGrid" AutomationProperties.Name="Resumen por punto de caudal"
+                              AutomationProperties.HelpText="Un renglón por punto. El renglón elegido es el punto cuyo resultado y presupuesto se muestran.">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Punto" Width="82" CellTemplate="{StaticResource Template.PointSummary.NumberCell}" />
+                            <DataGridTextColumn Header="Caudal IBP&#x0a;[L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="80" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="MF" Binding="{Binding MeterFactor, StringFormat=0.00000}" Width="74" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="U(MF)" Binding="{Binding MeterFactorUncertainty, StringFormat=0.00000}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="Error E [%]" Binding="{Binding ErrorPercent, StringFormat=+0.000;-0.000;0.000}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="U(E) [%]" Binding="{Binding ErrorUncertaintyPercentPoints, StringFormat=0.000}" Width="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="KF corregido [pulsos/L]" Binding="{Binding CorrectedKFactor, StringFormat=0.0000}" Width="86" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTextColumn Header="U [%]" Binding="{Binding UncertaintyPercent, StringFormat=0.000}" Width="56" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            <DataGridTemplateColumn Header="Estado" Width="*" MinWidth="108" CellTemplate="{StaticResource Template.PointSummary.StatusCell}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+        </StackPanel>
 
             <!-- Resultado del punto elegido con sus totales (uc, k, U) en la misma tarjeta -->
             <Border Grid.Row="1" Style="{StaticResource Style.Card}" Padding="18,12">
@@ -182,6 +306,15 @@
                             </Border>
                         </StackPanel>
                     </DockPanel>
+                    <!-- Con «Ambos»: contador del resultado y del presupuesto (compartido con el paso 2) -->
+                    <StackPanel Orientation="Horizontal" Margin="13,8,0,0" Visibility="{Binding HasMultipleCounters, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Label Content="_Ver detalle de" Target="{Binding ElementName=UncertaintyCounterCombo}" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0"
+                               Foreground="{StaticResource Brush.TextMuted}" />
+                        <ComboBox x:Name="UncertaintyCounterCombo" ItemsSource="{Binding Counters}" SelectedItem="{Binding SelectedCounter, Mode=TwoWay}" MinWidth="170"
+                                  ItemTemplate="{StaticResource Template.CounterOption}"
+                                  ToolTip="El resultado y el presupuesto de abajo son de este contador"
+                                  AutomationProperties.AutomationId="UncertaintyCounterSelector" AutomationProperties.Name="Ver detalle de" />
+                    </StackPanel>
                     <WrapPanel Margin="0,6,0,0">
                         <TextBlock Text="{Binding MeterFactorResultText}" Style="{StaticResource Style.Text.Value}" FontSize="24" Margin="0,0,28,0" VerticalAlignment="Bottom"
                                    AutomationProperties.AutomationId="MeterFactorResult" />
@@ -219,11 +352,26 @@
             <ContentControl Grid.Row="2" Style="{StaticResource Style.Callout.Danger}" Content="{Binding ErrorMessage}" Margin="0,12,0,0" />
 
             <!-- Conmutador de vista (solo presentación): presupuesto o avisos del motor -->
-            <Border Grid.Row="3" Style="{StaticResource Style.Segmented}" HorizontalAlignment="Left" Margin="0,12,0,0">
+            <Border Grid.Row="3" HorizontalAlignment="Left" Margin="0,12,0,0">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Style.Segmented}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsExpanded, ElementName=ValidationPanel}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <StackPanel Orientation="Horizontal">
                     <RadioButton x:Name="BudgetView" GroupName="UncertaintyDetailView" IsChecked="True" Style="{StaticResource Style.RadioButton.Segment}" Padding="12,4"
                                  behaviors:FieldAssist.Icon="{StaticResource Icon.ChartLine}" Content="Presupuesto de incertidumbre"
                                  AutomationProperties.AutomationId="UncertaintyBudgetView" />
+                    <!-- Con «Ambos»: diferencias entre contadores (todos los puntos) -->
+                    <RadioButton x:Name="DifferencesView" GroupName="UncertaintyDetailView" Style="{StaticResource Style.RadioButton.Segment}" Padding="12,4"
+                                 behaviors:FieldAssist.Icon="{StaticResource Icon.Pulse}" Content="Diferencias entre contadores"
+                                 ToolTip="FPGA − FCA3100 por punto: MF, error, pulsos y frecuencia"
+                                 Visibility="{Binding HasComparison, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                 AutomationProperties.AutomationId="UncertaintyDifferencesView" />
                     <RadioButton x:Name="WarningsView" GroupName="UncertaintyDetailView" Padding="12,4" behaviors:FieldAssist.Icon="{StaticResource Icon.Alert}"
                                  AutomationProperties.AutomationId="UncertaintyWarningsView"
                                  Visibility="{Binding HasWarnings, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -237,7 +385,7 @@
                 </StackPanel>
             </Border>
 
-            <Grid Grid.Row="4" Margin="0,8,0,0">
+            <Grid Grid.Row="4" Margin="0,8,0,0" MinHeight="120" Style="{StaticResource HiddenWhileValidationOpen}">
                 <!-- Presupuesto. Columnas * con ancho mínimo: no se colapsan y, si no caben, la tabla desplaza en horizontal. -->
                 <DataGrid ItemsSource="{Binding Budget}" IsReadOnly="True" MinRowHeight="30" FrozenColumnCount="1"
                           AutomationProperties.AutomationId="BudgetGrid" AutomationProperties.Name="Presupuesto de incertidumbre del punto elegido">
@@ -248,6 +396,13 @@
                                     <MultiDataTrigger.Conditions>
                                         <Condition Binding="{Binding IsChecked, ElementName=WarningsView}" Value="True" />
                                         <Condition Binding="{Binding HasWarnings}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </MultiDataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsChecked, ElementName=DifferencesView}" Value="True" />
+                                        <Condition Binding="{Binding HasComparison}" Value="True" />
                                     </MultiDataTrigger.Conditions>
                                     <Setter Property="Visibility" Value="Collapsed" />
                                 </MultiDataTrigger>
@@ -265,6 +420,30 @@
                         <DataGridTextColumn Header="Aporte [%]" Binding="{Binding SharePercent, StringFormat=N2}" Width="0.7*" MinWidth="58" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
                     </DataGrid.Columns>
                 </DataGrid>
+
+                <!-- Diferencias entre contadores, por punto (solo con «Ambos»). Signo: FPGA − FCA3100. -->
+                <DockPanel Style="{StaticResource DifferencesDetail}">
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Style.Text.Caption}" TextWrapping="Wrap" Margin="2,0,2,6"
+                               Text="FPGA − FCA3100 con las filas medidas a la vez. Pulsos: incluye el efecto de la diferencia de arranque. Frecuencia en ppm: FPGA ya corregido." />
+                    <DataGrid ItemsSource="{Binding ComparisonRows}" IsReadOnly="True" MinRowHeight="30"
+                              AutomationProperties.AutomationId="UncertaintyComparisonGrid" AutomationProperties.Name="Diferencias entre contadores por punto">
+                        <DataGrid.Columns>
+                        <DataGridTextColumn Header="Punto" Binding="{Binding Number, StringFormat='Punto {0}'}" Width="66" />
+                        <DataGridTextColumn Header="MF FCA3100" Binding="{Binding MeterFactorFca, StringFormat=0.00000}" Width="68" ElementStyle="{StaticResource Style.Text.Cell.Number}" HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fca}" CellStyle="{StaticResource Style.DataGridCell.Fca.First}" />
+                        <DataGridTextColumn Header="MF FPGA" Binding="{Binding MeterFactorFpga, StringFormat=0.00000}" Width="68" ElementStyle="{StaticResource Style.Text.Cell.Number}" HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fpga}" CellStyle="{StaticResource Style.DataGridCell.Fpga.First}" />
+                        <DataGridTextColumn Header="Δ MF" Binding="{Binding MeterFactorDifference, StringFormat=+0.00000;-0.00000;0.00000}" Width="68" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="E FCA3100 [%]" Binding="{Binding ErrorPercentFca, StringFormat=+0.000;-0.000;0.000}" Width="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fca}" CellStyle="{StaticResource Style.DataGridCell.Fca.First}" />
+                        <DataGridTextColumn Header="E FPGA [%]" Binding="{Binding ErrorPercentFpga, StringFormat=+0.000;-0.000;0.000}" Width="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fpga}" CellStyle="{StaticResource Style.DataGridCell.Fpga.First}" />
+                        <DataGridTextColumn Header="Δ E [puntos %]" Binding="{Binding ErrorDifference, StringFormat=+0.000;-0.000;0.000}" Width="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Δ pulsos patrón [%]" Binding="{Binding ReferencePulsesPercent, StringFormat=+0.0000;-0.0000;0.0000}" Width="70" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Δ pulsos IBP [%]" Binding="{Binding UnderTestPulsesPercent, StringFormat=+0.0000;-0.0000;0.0000}" Width="70" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Δ f patrón [ppm]" Binding="{Binding ReferenceFrequencyPpm, StringFormat=+0.0;-0.0;0.0}" Width="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Δ f IBP [ppm]" Binding="{Binding UnderTestFrequencyPpm, StringFormat=+0.0;-0.0;0.0}" Width="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Filas comparadas" Binding="{Binding ComparedRows}" Width="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="No simultáneas" Binding="{Binding NonSimultaneousRows}" Width="*" MinWidth="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
 
                 <!-- Avisos del motor (del punto elegido): lista con desplazamiento propio -->
                 <Border Padding="14,10">
@@ -302,6 +481,136 @@
                     </DockPanel>
                 </Border>
             </Grid>
+
         </Grid>
+
+        <!--
+            Validación del contador FPGA frente al FCA3100 (ADR 0012): información SECUNDARIA para calibrar el propio contador.
+            Al final de la página, a todo el ancho, discreta (texto atenuado, sin sombra) y cerrada por defecto. Dentro:
+            a la izquierda el resumen (o el detalle fila a fila) y a la derecha el veredicto con la tolerancia y la corrección
+            sugerida en ppm, con acceso directo a «Conexión contador FPGA», donde se aplica a mano.
+        -->
+        <Expander x:Name="ValidationPanel" Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Style.Expander.Secondary}" IsExpanded="False" Margin="0,12,0,0"
+                  Visibility="{Binding HasComparison, Converter={StaticResource BooleanToVisibilityConverter}}"
+                  AutomationProperties.AutomationId="ValidationExpander"
+                  AutomationProperties.Name="Validación del contador FPGA frente al FCA3100 (información secundaria)">
+            <Expander.Header>
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="No cambia los resultados · sirve para ajustar el factor ppm del FPGA" Style="{StaticResource Style.Text.Caption}"
+                               Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <Path DockPanel.Dock="Left" Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Info}" Width="14" Height="14"
+                          Fill="{StaticResource Brush.TextSubtle}" Margin="0,0,8,0" />
+                    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                        <Run Text="Validación del contador FPGA frente al FCA3100" /><Run Text="  (información)" Foreground="{StaticResource Brush.TextSubtle}" />
+                    </TextBlock>
+                </DockPanel>
+            </Expander.Header>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="380" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Resumen de las diferencias o detalle fila a fila -->
+                <DockPanel Grid.Column="0">
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Style.Segmented}" HorizontalAlignment="Left" Margin="0,0,0,6" Padding="2">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="ValidationSummaryView" GroupName="ValidationView" IsChecked="True" Style="{StaticResource Style.RadioButton.Segment}"
+                                         Padding="10,3" FontSize="12" Content="Resumen" AutomationProperties.AutomationId="ValidationSummaryView" />
+                            <RadioButton x:Name="ValidationRowsView" GroupName="ValidationView" Style="{StaticResource Style.RadioButton.Segment}" Padding="10,3" FontSize="12"
+                                         AutomationProperties.AutomationId="ValidationRowsView">
+                                <TextBlock><Run Text="Fila a fila (" /><Run Text="{Binding ComparisonRowDifferences.Count, Mode=OneWay}" /><Run Text=")" /></TextBlock>
+                            </RadioButton>
+                        </StackPanel>
+                    </Border>
+                    <Grid Height="152">
+                        <DataGrid ItemsSource="{Binding ValidationRows}" IsReadOnly="True" Style="{StaticResource CompactGrid}"
+                                  Visibility="{Binding IsChecked, ElementName=ValidationSummaryView, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                  AutomationProperties.AutomationId="ValidationGrid" AutomationProperties.Name="Validación del contador FPGA">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Magnitud (FPGA − FCA3100)" Binding="{Binding Quantity}" Width="*" MinWidth="240" />
+                                <DataGridTextColumn Header="Filas" Binding="{Binding Count}" Width="56" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                                <DataGridTextColumn Header="Media" Binding="{Binding Mean, StringFormat=+0.000;-0.000;0.000}" Width="96" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                                <DataGridTextColumn Header="Desviación estándar" Binding="{Binding StandardDeviation, StringFormat=0.000}" Width="104" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <DataGrid ItemsSource="{Binding ComparisonRowDifferences}" IsReadOnly="True" Style="{StaticResource CompactGrid}" FrozenColumnCount="2"
+                                  Visibility="{Binding IsChecked, ElementName=ValidationRowsView, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                  AutomationProperties.AutomationId="ValidationRowDifferencesGrid" AutomationProperties.Name="Diferencias entre contadores fila a fila">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Punto" Binding="{Binding PointNumber}" Width="48" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                                <DataGridTextColumn Header="Fila" Binding="{Binding RowNumber}" Width="40" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                                <DataGridTextColumn Header="Pulsos patrón FCA" Binding="{Binding ReferencePulsesFca, StringFormat=N0}" Width="74" ElementStyle="{StaticResource Style.Text.Cell.Number}"
+                                                    HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fca}" CellStyle="{StaticResource Style.DataGridCell.Fca.First}" />
+                                <DataGridTextColumn Header="Pulsos patrón FPGA" Binding="{Binding ReferencePulsesFpga, StringFormat=N0}" Width="74" ElementStyle="{StaticResource Style.Text.Cell.Number}"
+                                                    HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fpga}" CellStyle="{StaticResource Style.DataGridCell.Fpga}" />
+                                <DataGridTextColumn Header="Δ patrón [%]" Binding="{Binding ReferencePulsesDifferencePercent, StringFormat=+0.0000;-0.0000;0.0000}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                                <DataGridTextColumn Header="Pulsos IBP FCA" Binding="{Binding UnderTestPulsesFca, StringFormat=N0}" Width="74" ElementStyle="{StaticResource Style.Text.Cell.Number}"
+                                                    HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fca}" CellStyle="{StaticResource Style.DataGridCell.Fca.First}" />
+                                <DataGridTextColumn Header="Pulsos IBP FPGA" Binding="{Binding UnderTestPulsesFpga, StringFormat=N0}" Width="74" ElementStyle="{StaticResource Style.Text.Cell.Number}"
+                                                    HeaderStyle="{StaticResource Style.DataGridColumnHeader.Fpga}" CellStyle="{StaticResource Style.DataGridCell.Fpga}" />
+                                <DataGridTextColumn Header="Δ IBP [%]" Binding="{Binding UnderTestPulsesDifferencePercent, StringFormat=+0.0000;-0.0000;0.0000}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                                <DataGridTextColumn Header="Δ f patrón [ppm]" Binding="{Binding ReferenceFrequencyPpm, StringFormat=+0.0;-0.0;0.0}" Width="70" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                                <DataGridTextColumn Header="Δ f IBP [ppm]" Binding="{Binding UnderTestFrequencyPpm, StringFormat=+0.0;-0.0;0.0}" Width="70" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                                <DataGridTextColumn Header="Arranque [ms]" Binding="{Binding StartSkewMilliseconds, StringFormat=0.0}" Width="*" MinWidth="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </DockPanel>
+
+                <!-- Veredicto, tolerancia y corrección sugerida -->
+                <StackPanel Grid.Column="2">
+                    <Border CornerRadius="8" Padding="12,10" BorderThickness="1">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{StaticResource Brush.SurfaceAlt}" />
+                                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ValidationPasses}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource Brush.SuccessSoft}" />
+                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.SuccessBorder}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ValidationFails}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource Brush.WarningSoft}" />
+                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.WarningBorder}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DockPanel>
+                            <Path DockPanel.Dock="Left" Width="16" Height="16" Margin="0,1,10,0" VerticalAlignment="Top">
+                                <Path.Style>
+                                    <Style TargetType="Path" BasedOn="{StaticResource Style.Icon}">
+                                        <Setter Property="Data" Value="{StaticResource Icon.Info}" />
+                                        <Setter Property="Fill" Value="{StaticResource Brush.TextMuted}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ValidationPasses}" Value="True">
+                                                <Setter Property="Data" Value="{StaticResource Icon.CheckCircle}" />
+                                                <Setter Property="Fill" Value="{StaticResource Brush.Success}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ValidationFails}" Value="True">
+                                                <Setter Property="Data" Value="{StaticResource Icon.Alert}" />
+                                                <Setter Property="Fill" Value="{StaticResource Brush.Warning}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                            <TextBlock Text="{Binding ValidationVerdictText}" TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource Brush.Text}"
+                                       AutomationProperties.AutomationId="ValidationVerdict" AutomationProperties.LiveSetting="Polite" />
+                        </DockPanel>
+                    </Border>
+                    <TextBlock Text="{Binding SuggestedCorrectionText}" TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource Brush.TextMuted}" Margin="2,10,0,0"
+                               Visibility="{Binding SuggestedCorrectionText, Converter={StaticResource NullToCollapsedConverter}}"
+                               AutomationProperties.AutomationId="SuggestedCorrection" />
+                    <Button Content="Abrir «Conexión contador FPGA»" Style="{StaticResource Style.Button.Link}" HorizontalAlignment="Left" Margin="2,8,0,0"
+                            Command="{Binding DataContext.OpenFpgaConnectionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            behaviors:FieldAssist.Icon="{StaticResource Icon.Tune}"
+                            ToolTip="Allí se escribe a mano el factor de corrección en ppm (después, vuelve a medir)"
+                            AutomationProperties.AutomationId="ValidationOpenFpgaButton" />
+                </StackPanel>
+            </Grid>
+        </Expander>
     </Grid>
 </UserControl>

@@ -3,6 +3,7 @@ using System.Text;
 using ClosedXML.Excel;
 using ElectronicaLab.Application.Auditing;
 using ElectronicaLab.Application.Authentication;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Application.Session;
 using ElectronicaLab.Calibration.Persistencia;
@@ -39,8 +40,8 @@ public sealed class MultiPointSeriesTests : IDisposable
         return new CalibrationDocument(
             first.Settings,
             [
-                new FlowPointDocument(first.Rows, true, first.ReferenceDensity),
-                new FlowPointDocument(fast, true, method == CalibrationMethod.MassVolume ? secondDensity : null),
+                FlowPointDocument.FromSeriesRows(first.Rows, true, first.ReferenceDensity),
+                FlowPointDocument.FromSeriesRows(fast, true, method == CalibrationMethod.MassVolume ? secondDensity : null),
             ]);
     }
 
@@ -148,7 +149,7 @@ public sealed class MultiPointSeriesTests : IDisposable
     {
         string path = Path.Combine(_directory, "serie.xlsx");
 
-        await new CalibrationFileExporter().ExportSeriesAsync(TwoPoints(CalibrationMethod.MassVolume, 997.5), Header, path);
+        await new CalibrationFileExporter().ExportSeriesAsync(TwoPoints(CalibrationMethod.MassVolume, 997.5), Header, [], path);
 
         using var workbook = new XLWorkbook(path);
         Assert.Equal(["Resumen", "Punto 1", "Punto 2"], workbook.Worksheets.Select(sheet => sheet.Name));
@@ -172,7 +173,7 @@ public sealed class MultiPointSeriesTests : IDisposable
         CalibrationDocument calibration = TwoPoints(CalibrationMethod.MassVolume, 997.5);
 
         // Act
-        await new CalibrationFileExporter().ExportSeriesAsync(calibration, Header, path);
+        await new CalibrationFileExporter().ExportSeriesAsync(calibration, Header, [], path);
 
         // Assert
         string[] lines = (await File.ReadAllTextAsync(path, Encoding.UTF8)).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
@@ -193,11 +194,11 @@ public sealed class MultiPointSeriesTests : IDisposable
         CalibrationDocument calibration = TwoPoints();
         calibration = calibration with
         {
-            Points = [calibration.Points[0], calibration.Points[1] with { Rows = [.. calibration.Points[1].Rows, SeriesTestData.PendingRow(4) with { Note = "=HYPERLINK(\"http://x\")" }] }],
+            Points = [calibration.Points[0], calibration.Points[1] with { Rows = [.. calibration.Points[1].Rows, PointRow.FromSeriesRow(SeriesTestData.PendingRow(4) with { Note = "=HYPERLINK(\"http://x\")" })] }],
         };
 
         // Act
-        await new CalibrationFileExporter().ExportSeriesAsync(calibration, Header, path);
+        await new CalibrationFileExporter().ExportSeriesAsync(calibration, Header, [], path);
 
         // Assert
         string text = await File.ReadAllTextAsync(path);
@@ -215,12 +216,12 @@ public sealed class MultiPointSeriesTests : IDisposable
         IReadOnlyList<PointCalculation> points = new CalibrationCalculator().CalculateAll(calibration, inputs, _library);
 
         // Act
-        await new CalibrationFileExporter().ExportResultsAsync(calibration, Header, inputs, points, path);
+        await new CalibrationFileExporter().ExportResultsAsync(new CalibrationResultsExport(calibration, Header, [], inputs, [new CounterCalculation(CounterKind.Fca3100, points)], null), path);
 
         // Assert
         using var workbook = new XLWorkbook(path);
         Assert.Equal(
-            ["Resumen", "Punto 1", "MF y error P1", "Incertidumbre P1", "Punto 2", "MF y error P2", "Incertidumbre P2"],
+            ["Resumen", "Punto 1", "MF y error P1", "Incertidumbre P1", "Punto 2", "MF y error P2", "Incertidumbre P2", "Gráficas"],
             workbook.Worksheets.Select(sheet => sheet.Name));
         IXLWorksheet summary = workbook.Worksheet("Resumen");
         IXLCell mfHeader = summary.CellsUsed().Single(cell => cell.GetString() == "MF");

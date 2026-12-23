@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using ClosedXML.Excel;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 using ElectronicaLab.Calibration.Persistencia;
 using ElectronicaLab.Infrastructure.Series;
@@ -32,7 +33,7 @@ public sealed class CalibrationFileExporterTests : IDisposable
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("es-ES");
         string path = Path.Combine(_directory, "serie.csv");
 
-        await _exporter.ExportSeriesAsync(CalibrationDocument.FromSeries(SeriesTestData.Completed(CalibrationMethod.MassVolume)), Header, path);
+        await _exporter.ExportSeriesAsync(CalibrationDocument.FromSeries(SeriesTestData.Completed(CalibrationMethod.MassVolume)), Header, [], path);
 
         byte[] bytes = await File.ReadAllBytesAsync(path);
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
@@ -59,7 +60,7 @@ public sealed class CalibrationFileExporterTests : IDisposable
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         string path = Path.Combine(_directory, "serie.csv");
 
-        await _exporter.ExportSeriesAsync(CalibrationDocument.FromSeries(SeriesTestData.Completed(CalibrationMethod.VolumeVolume)), Header, path);
+        await _exporter.ExportSeriesAsync(CalibrationDocument.FromSeries(SeriesTestData.Completed(CalibrationMethod.VolumeVolume)), Header, [], path);
 
         string text = await File.ReadAllTextAsync(path);
         Assert.Contains(";20.1;", text, StringComparison.Ordinal);
@@ -90,7 +91,7 @@ public sealed class CalibrationFileExporterTests : IDisposable
         SeriesDocument series = SeriesTestData.Completed(CalibrationMethod.VolumeVolume, rows: 2);
         series = series with { Rows = [.. series.Rows, SeriesTestData.PendingRow(3)] };
 
-        await _exporter.ExportSeriesAsync(CalibrationDocument.FromSeries(series), Header, path);
+        await _exporter.ExportSeriesAsync(CalibrationDocument.FromSeries(series), Header, [], path);
 
         using var workbook = new XLWorkbook(path);
         Assert.Equal(["Resumen", "Punto 1"], workbook.Worksheets.Select(candidate => candidate.Name));
@@ -109,7 +110,7 @@ public sealed class CalibrationFileExporterTests : IDisposable
     public async Task UnknownExtension_IsRejected()
     {
         await Assert.ThrowsAsync<NotSupportedException>(() =>
-            _exporter.ExportSeriesAsync(CalibrationDocument.FromSeries(SeriesTestData.Completed()), Header, Path.Combine(_directory, "serie.txt")));
+            _exporter.ExportSeriesAsync(CalibrationDocument.FromSeries(SeriesTestData.Completed()), Header, [], Path.Combine(_directory, "serie.txt")));
     }
 
     [Fact]
@@ -122,10 +123,10 @@ public sealed class CalibrationFileExporterTests : IDisposable
         CalibrationDocument calibration = CalibrationDocument.FromSeries(series);
         IReadOnlyList<PointCalculation> points = new CalibrationCalculator().CalculateAll(calibration, inputs, library);
 
-        await _exporter.ExportResultsAsync(calibration, Header, inputs, points, path);
+        await _exporter.ExportResultsAsync(new CalibrationResultsExport(calibration, Header, [], inputs, [new CounterCalculation(CounterKind.Fca3100, points)], null), path);
 
         using var workbook = new XLWorkbook(path);
-        Assert.Equal(["Resumen", "Punto 1", "MF y error P1", "Incertidumbre P1"], workbook.Worksheets.Select(sheet => sheet.Name));
+        Assert.Equal(["Resumen", "Punto 1", "MF y error P1", "Incertidumbre P1", "Gráficas"], workbook.Worksheets.Select(sheet => sheet.Name));
         Assert.Contains(workbook.Worksheet("Incertidumbre P1").CellsUsed(), cell => cell.GetString() == "Factor de cobertura k");
         Assert.Contains(workbook.Worksheet("MF y error P1").CellsUsed(), cell => cell.GetString() == "KF corregido [pulsos/L]");
     }

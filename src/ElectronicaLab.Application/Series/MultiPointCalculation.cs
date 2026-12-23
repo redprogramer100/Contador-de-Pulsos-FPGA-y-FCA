@@ -1,3 +1,4 @@
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Calibration.Persistencia;
 
 namespace ElectronicaLab.Application.Series;
@@ -18,14 +19,15 @@ public sealed record PointCalculation(int Number, string Label, SeriesDocument S
 /// <summary>
 /// Calcula todos los puntos de una calibración. Cada punto es un bloque independiente de la planilla (sus filas, su
 /// densidad del patrón y su ambiente), por eso se ejecuta el motor una vez por punto con <see cref="ICalibrationCalculator.Calculate"/>:
-/// las fórmulas son exactamente las de una serie.
+/// las fórmulas son exactamente las de una serie. Con dos contadores se repite el mismo bucle para cada uno con su
+/// proyección <see cref="CalibrationDocument.PointSeries(int, CounterKind)"/> (ADR 0012): el motor no cambia.
 /// </summary>
 public static class MultiPointCalculation
 {
     /// <summary>Mensaje cuando el motor devuelve un punto no válido.</summary>
     public const string EngineFailedMessage = "El motor no pudo calcular el punto con estos datos. Revisa los avisos.";
 
-    /// <summary>Calcula cada punto; un punto que no se puede calcular no impide calcular los demás.</summary>
+    /// <summary>Calcula cada punto con el primer contador de la selección (FCA3100 con «Ambos»).</summary>
     /// <param name="calculator">Motor.</param>
     /// <param name="calibration">Calibración.</param>
     /// <param name="inputs">Datos comunes (patrón, sensores, T. de referencia, k, piso); su ambiente se ignora: se usa el de cada punto.</param>
@@ -34,6 +36,40 @@ public static class MultiPointCalculation
     public static IReadOnlyList<PointCalculation> CalculateAll(
         this ICalibrationCalculator calculator,
         CalibrationDocument calibration,
+        CalibrationInputs inputs,
+        BibliotecaInstrumentos library)
+    {
+        ArgumentNullException.ThrowIfNull(calibration);
+        return calculator.CalculateFor(calibration, calibration.SelectedCounters[0], inputs, library).Points;
+    }
+
+    /// <summary>Calcula cada punto para cada contador de la selección, en el orden FCA3100, FPGA.</summary>
+    /// <param name="calculator">Motor.</param>
+    /// <param name="calibration">Calibración.</param>
+    /// <param name="inputs">Datos comunes (su ambiente se ignora: se usa el de cada punto).</param>
+    /// <param name="library">Biblioteca de instrumentos.</param>
+    /// <returns>Un resultado por contador.</returns>
+    public static IReadOnlyList<CounterCalculation> CalculateAllCounters(
+        this ICalibrationCalculator calculator,
+        CalibrationDocument calibration,
+        CalibrationInputs inputs,
+        BibliotecaInstrumentos library)
+    {
+        ArgumentNullException.ThrowIfNull(calibration);
+        return calibration.SelectedCounters.Select(counter => calculator.CalculateFor(calibration, counter, inputs, library)).ToList();
+    }
+
+    /// <summary>Calcula cada punto con las lecturas de un contador; un punto que no se puede calcular no impide calcular los demás.</summary>
+    /// <param name="calculator">Motor.</param>
+    /// <param name="calibration">Calibración.</param>
+    /// <param name="counter">Contador.</param>
+    /// <param name="inputs">Datos comunes.</param>
+    /// <param name="library">Biblioteca de instrumentos.</param>
+    /// <returns>Resultado del contador.</returns>
+    public static CounterCalculation CalculateFor(
+        this ICalibrationCalculator calculator,
+        CalibrationDocument calibration,
+        CounterKind counter,
         CalibrationInputs inputs,
         BibliotecaInstrumentos library)
     {
@@ -46,9 +82,9 @@ public static class MultiPointCalculation
         for (int index = 0; index < calibration.Points.Count; index++)
         {
             FlowPointDocument point = calibration.Points[index];
-            SeriesDocument series = calibration.PointSeries(index);
+            SeriesDocument series = calibration.PointSeries(index, counter);
             CalibrationInputs pointInputs = inputs with { AmbientInitial = point.AmbientInitial, AmbientFinal = point.AmbientFinal };
-            string label = CalibrationDocument.PointLabel(index + 1, point.MeanUnderTestFlow);
+            string label = CalibrationDocument.PointLabel(index + 1, point.MeanUnderTestFlowFor(counter));
             try
             {
                 CalibrationOutcome outcome = calculator.Calculate(series, pointInputs, library);
@@ -61,6 +97,6 @@ public static class MultiPointCalculation
             }
         }
 
-        return results;
+        return new CounterCalculation(counter, results);
     }
 }

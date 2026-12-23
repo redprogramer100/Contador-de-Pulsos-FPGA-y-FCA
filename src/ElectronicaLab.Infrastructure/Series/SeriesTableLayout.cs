@@ -1,4 +1,5 @@
 using System.Globalization;
+using ElectronicaLab.Application.Instruments.Counters;
 using ElectronicaLab.Application.Series;
 
 namespace ElectronicaLab.Infrastructure.Series;
@@ -73,17 +74,76 @@ internal static class SeriesTableLayout
     /// <summary>Cabecera de la columna con el número de punto (CSV y hoja de resumen).</summary>
     public const string PointColumn = "Punto";
 
-    /// <summary>Líneas de cabecera comunes a toda la calibración (clave, valor).</summary>
+    /// <summary>
+    /// Cabecera de la columna con el contador: al final de cada línea del CSV (para no mover las columnas que lee otro
+    /// programa) y después de «Punto» en el resumen con «Ambos».
+    /// </summary>
+    public const string CounterColumn = "Contador";
+
+    /// <summary>Columnas añadidas al final de las hojas de mediciones cuando se mide con el FPGA (trazabilidad del ADR 0012).</summary>
+    public static IReadOnlyList<string> CounterTraceHeaders { get; } =
+    [
+        "Tiempo del equipo sin corregir [s]",
+        "Corrección de base de tiempo [ppm]",
+        "Apertura de la compuerta (hora del PC)",
+        "Diferencia de arranque FPGA − FCA3100 [ms]",
+    ];
+
+    /// <summary>Texto del contador en el CSV y en las tablas: «FCA3100» o «FPGA».</summary>
+    /// <param name="counter">Contador.</param>
+    /// <returns>Texto.</returns>
+    public static string CounterCode(CounterKind counter) => counter == CounterKind.Fpga ? "FPGA" : "FCA3100";
+
+    /// <summary>Sufijo de las hojas por contador con «Ambos» (« FCA» o « FPGA»); vacío con un solo contador.</summary>
     /// <param name="calibration">Calibración.</param>
-    /// <param name="header">Cabecera.</param>
+    /// <param name="counter">Contador.</param>
+    /// <returns>Sufijo.</returns>
+    public static string SheetSuffix(CalibrationDocument calibration, CounterKind counter)
+    {
+        ArgumentNullException.ThrowIfNull(calibration);
+        return calibration.Counters != CounterSelection.Both ? string.Empty : counter == CounterKind.Fpga ? " FPGA" : " FCA";
+    }
+
+    /// <summary><c>true</c> si las hojas de mediciones llevan las columnas de trazabilidad (siempre que se mide con el FPGA).</summary>
+    /// <param name="calibration">Calibración.</param>
+    /// <returns>Resultado.</returns>
+    public static bool HasCounterTrace(CalibrationDocument calibration) => calibration.Counters != CounterSelection.Fca3100;
+
+    /// <summary>Valores de trazabilidad de una lectura (en el orden de <see cref="CounterTraceHeaders"/>).</summary>
+    /// <param name="row">Fila.</param>
+    /// <param name="counter">Contador.</param>
+    /// <returns>Valores.</returns>
+    public static IReadOnlyList<object?> CounterTraceValues(PointRow row, CounterKind counter)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        CounterReading? reading = row.ReadingFor(counter);
+        bool measured = reading is { IsCompleted: true };
+        return
+        [
+            measured ? reading!.RawGateSeconds : null,
+            measured ? reading!.TimeBaseCorrectionPpm : null,
+            measured && reading!.StartedAt is { } started ? started.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss.fff", CultureInfo.CurrentCulture) : null,
+            row.StartSkewMilliseconds,
+        ];
+    }
+
+    /// <summary>
+    /// Líneas de cabecera comunes a toda la calibración (clave, valor). Con un solo FCA3100 son las de siempre; con el FPGA
+    /// se añade su factor de corrección y, con «Ambos», la identidad del segundo contador. «Equipo» es el primer contador.
+    /// </summary>
+    /// <param name="calibration">Calibración.</param>
+    /// <param name="header">Cabecera (identidad del FCA3100).</param>
+    /// <param name="counters">Identidad y ppm de los contadores elegidos (puede estar vacía).</param>
     /// <returns>Pares clave/valor.</returns>
-    public static IReadOnlyList<(string Key, object? Value)> DocumentHeader(CalibrationDocument calibration, ExportHeader header)
+    public static IReadOnlyList<(string Key, object? Value)> DocumentHeader(CalibrationDocument calibration, ExportHeader header, IReadOnlyList<CounterExportInfo> counters)
     {
         ArgumentNullException.ThrowIfNull(calibration);
         ArgumentNullException.ThrowIfNull(header);
+        ArgumentNullException.ThrowIfNull(counters);
         SeriesSettings settings = calibration.Settings;
-        return
-        [
+        IReadOnlyList<CounterKind> selected = calibration.SelectedCounters;
+        var lines = new List<(string Key, object? Value)>
+        {
             ("Fecha", header.ExportedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss", CultureInfo.CurrentCulture)),
             ("Usuario", header.UserName),
             ("Método", MethodText(settings.Method)),
@@ -92,8 +152,20 @@ internal static class SeriesTableLayout
             ("Tiempo de medición T [s]", settings.GateSeconds),
             ("Número de medidas N", (long)settings.RowCount),
             ("Puntos de caudal", (long)calibration.Points.Count),
-            ("Equipo", InstrumentText(header)),
-        ];
+            ("Equipo", InstrumentText(selected[0], header, counters)),
+        };
+        if (selected.Count > 1)
+        {
+            lines.Add(("Contadores", "FCA3100 y contador FPGA a la vez (mismas señales)"));
+            lines.Add(("Segundo contador", InstrumentText(selected[1], header, counters)));
+        }
+
+        if (selected.Contains(CounterKind.Fpga))
+        {
+            lines.Add(("Corrección de base de tiempo del FPGA [ppm]", FpgaCorrectionText(calibration, counters)));
+        }
+
+        return lines;
     }
 
     /// <summary>
@@ -102,12 +174,18 @@ internal static class SeriesTableLayout
     /// </summary>
     /// <param name="calibration">Calibración.</param>
     /// <param name="index">Índice del punto.</param>
+    /// <param name="counter">Contador cuyas filas se cuentan.</param>
     /// <returns>Pares clave/valor.</returns>
-    public static IReadOnlyList<(string Key, object? Value)> PointHeader(CalibrationDocument calibration, int index)
+    public static IReadOnlyList<(string Key, object? Value)> PointHeader(CalibrationDocument calibration, int index, CounterKind counter)
     {
         ArgumentNullException.ThrowIfNull(calibration);
         FlowPointDocument point = calibration.Points[index];
-        var lines = new List<(string Key, object? Value)> { ("Punto", CalibrationDocument.PointLabel(index + 1, point.MeanUnderTestFlow)) };
+        var lines = new List<(string Key, object? Value)> { ("Punto", CalibrationDocument.PointLabel(index + 1, point.MeanUnderTestFlowFor(counter))) };
+        if (calibration.SelectedCounters.Count > 1)
+        {
+            lines.Add((CounterColumn, CalibrationDocument.CounterName(counter)));
+        }
+
         if (calibration.RequiresReferenceDensity)
         {
             lines.Add(($"Densidad del patrón [{SeriesUnits.Density}]", point.ReferenceDensity));
@@ -115,18 +193,24 @@ internal static class SeriesTableLayout
 
         lines.Add(("Ambiente inicial (T [°C] / HR [%] / P [hPa])", DescribeAmbient(point.AmbientInitial)));
         lines.Add(("Ambiente final (T [°C] / HR [%] / P [hPa])", DescribeAmbient(point.AmbientFinal)));
-        lines.Add(("Filas completas", (long)point.CompletedRows.Count()));
+        lines.Add(("Filas completas", (long)point.CompletedReadingsFor(counter).Count()));
         lines.Add(("Punto terminado", point.IsFinished ? "Sí" : "No"));
         return lines;
     }
 
-    /// <summary>Cabeceras de la tabla de resumen de las mediciones (un renglón por punto).</summary>
+    /// <summary>Cabeceras de la tabla de resumen de las mediciones (un renglón por punto y, con «Ambos», por contador).</summary>
     /// <param name="calibration">Calibración.</param>
     /// <returns>Cabeceras.</returns>
     public static IReadOnlyList<string> MeasurementSummaryHeaders(CalibrationDocument calibration)
     {
         ArgumentNullException.ThrowIfNull(calibration);
-        var headers = new List<string> { PointColumn, "Etiqueta", "Filas completas", "Filas", "Caudal IBP medio [L/min]", $"Caudal patrón medio [{SeriesUnits.ReferenceFlow(calibration.Settings.Method)}]" };
+        var headers = new List<string> { PointColumn };
+        if (calibration.SelectedCounters.Count > 1)
+        {
+            headers.Add(CounterColumn);
+        }
+
+        headers.AddRange(["Etiqueta", "Filas completas", "Filas", "Caudal IBP medio [L/min]", $"Caudal patrón medio [{SeriesUnits.ReferenceFlow(calibration.Settings.Method)}]"]);
         if (calibration.RequiresReferenceDensity)
         {
             headers.Add($"Densidad del patrón [{SeriesUnits.Density}]");
@@ -136,24 +220,32 @@ internal static class SeriesTableLayout
         return headers;
     }
 
-    /// <summary>Renglón de resumen de las mediciones de un punto.</summary>
+    /// <summary>Renglón de resumen de las mediciones de un punto con un contador.</summary>
     /// <param name="calibration">Calibración.</param>
     /// <param name="index">Índice del punto.</param>
+    /// <param name="counter">Contador.</param>
     /// <returns>Valores en el orden de <see cref="MeasurementSummaryHeaders"/>.</returns>
-    public static IReadOnlyList<object?> MeasurementSummaryValues(CalibrationDocument calibration, int index)
+    public static IReadOnlyList<object?> MeasurementSummaryValues(CalibrationDocument calibration, int index, CounterKind counter)
     {
         ArgumentNullException.ThrowIfNull(calibration);
         FlowPointDocument point = calibration.Points[index];
-        List<double> referenceFlows = point.CompletedRows.Select(row => row.Computed!.ReferenceFlowPerMinute).ToList();
-        var values = new List<object?>
+        List<CounterReading> completed = point.CompletedReadingsFor(counter).ToList();
+        List<double> referenceFlows = completed.Select(reading => reading.Computed!.ReferenceFlowPerMinute).ToList();
+        double? meanFlow = point.MeanUnderTestFlowFor(counter);
+        var values = new List<object?> { (long)(index + 1) };
+        if (calibration.SelectedCounters.Count > 1)
         {
-            (long)(index + 1),
-            CalibrationDocument.PointLabel(index + 1, point.MeanUnderTestFlow),
-            (long)point.CompletedRows.Count(),
+            values.Add(CounterCode(counter));
+        }
+
+        values.AddRange(
+        [
+            CalibrationDocument.PointLabel(index + 1, meanFlow),
+            (long)completed.Count,
             (long)point.Rows.Count,
-            point.MeanUnderTestFlow,
+            meanFlow,
             referenceFlows.Count == 0 ? null : referenceFlows.Average(),
-        };
+        ]);
         if (calibration.RequiresReferenceDensity)
         {
             values.Add(point.ReferenceDensity);
@@ -176,10 +268,35 @@ internal static class SeriesTableLayout
     public static string MethodText(CalibrationMethod method) =>
         method == CalibrationMethod.MassVolume ? "Masa–volumen (patrón másico)" : "Volumen–volumen (patrón volumétrico)";
 
-    private static string InstrumentText(ExportHeader header)
+    /// <summary>Identidad de un contador para la cabecera (con el aviso de simulador).</summary>
+    private static string InstrumentText(CounterKind counter, ExportHeader header, IReadOnlyList<CounterExportInfo> counters)
     {
-        string text = string.IsNullOrWhiteSpace(header.InstrumentText) ? "Contador FCA3100 no conectado" : header.InstrumentText;
-        return header.IsSimulated ? text + " (SIMULADOR: datos no válidos para calibrar)" : text;
+        // El FCA3100 sale de la cabecera, como siempre; el FPGA, de su información de exportación.
+        CounterExportInfo? info = counters.FirstOrDefault(candidate => candidate.Counter == counter);
+        (string? identity, bool simulated) = counter == CounterKind.Fca3100
+            ? (header.InstrumentText, header.IsSimulated)
+            : (info?.InstrumentText, info?.IsSimulated ?? false);
+        string text = string.IsNullOrWhiteSpace(identity)
+            ? counter == CounterKind.Fpga ? "Contador FPGA no conectado" : "Contador FCA3100 no conectado"
+            : identity;
+        return simulated ? text + " (SIMULADOR: datos no válidos para calibrar)" : text;
+    }
+
+    /// <summary>Factor ppm con que se midieron las lecturas del FPGA (o el configurado si aún no hay lecturas).</summary>
+    private static string FpgaCorrectionText(CalibrationDocument calibration, IReadOnlyList<CounterExportInfo> counters)
+    {
+        List<double> used = calibration.Points
+            .SelectMany(point => point.CompletedReadingsFor(CounterKind.Fpga))
+            .Select(reading => reading.TimeBaseCorrectionPpm)
+            .Distinct()
+            .Order()
+            .ToList();
+        if (used.Count == 0 && counters.FirstOrDefault(info => info.Counter == CounterKind.Fpga)?.TimeBaseCorrectionPpm is { } configured)
+        {
+            used.Add(configured);
+        }
+
+        return used.Count == 0 ? "—" : string.Join("; ", used.Select(ppm => ppm.ToString("0.###", CultureInfo.CurrentCulture)));
     }
 
     private static string StatusText(SeriesRowStatus status) => status switch
