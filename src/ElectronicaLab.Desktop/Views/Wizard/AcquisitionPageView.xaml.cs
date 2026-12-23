@@ -9,6 +9,17 @@ public partial class AcquisitionPageView
     public AcquisitionPageView()
     {
         InitializeComponent();
+
+        // QA3-007: al volver a la página (o al abrirla con un borrador), la pestaña del punto elegido queda entera a la vista.
+        Loaded += (_, _) => Dispatcher.BeginInvoke(
+            () =>
+            {
+                if (PointsList.SelectedItem is { } item)
+                {
+                    PointsList.ScrollIntoView(item);
+                }
+            },
+            System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     /// <summary>

@@ -9,107 +9,410 @@
         d:DataContext="{d:DesignInstance Type=vm:FpgaConnectionViewModel, IsDesignTimeCreatable=False}"
         Title="Electrónica Lab · Conexión contador FPGA" Icon="/Assets/app.ico"
         Style="{StaticResource Style.Window.Dialog}"
-        Width="980" Height="760" MinWidth="820" MinHeight="600" ShowInTaskbar="False" WindowStartupLocation="CenterScreen"
+        Width="1040" Height="720" MinWidth="900" MinHeight="560" ShowInTaskbar="False" WindowStartupLocation="CenterScreen"
         behaviors:ViewEvents.LoadedCommand="{Binding LoadCommand}"
         AutomationProperties.AutomationId="FpgaConnectionDialog">
     <!--
-        Vista funcional mínima (el diseñador la pule; contrato en docs/plan/dos-contadores.md §15).
-        Izquierda: puerto, conexión, modo y alarmas. Derecha: configuración (filtros, ventana de frecuencia, ppm, tolerancia).
-        Abajo: lectura de prueba y registro de comandos. El puerto de la CNC (COM11) nunca aparece en la lista.
+        Panel de conexión del contador FPGA (IBMETRO, puerto serie FT232RL). Mismo esquema que «Conexión FCA3100»:
+        1) elegir puerto y conectar, 2) revisar el estado del equipo (AUTO/MAN y alarmas), 3) configuración (factor ppm,
+        filtros, tolerancia) y lectura de prueba. Color solo para estado: gris desconectado, azul conectado, ámbar MANUAL o
+        conectando, rojo alarma o error. El puerto de la CNC (COM11) nunca aparece en la lista (lo filtra el ViewModel).
+        Contrato: docs/plan/dos-contadores.md §15.2.
     -->
     <Window.Resources>
-        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Caption}">
+        <Style x:Key="StateChip" TargetType="Border" BasedOn="{StaticResource Style.Chip}">
+            <Setter Property="Padding" Value="12,5" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="Connecting">
+                    <Setter Property="Background" Value="{StaticResource Brush.WarningSoft}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.WarningBorder}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Connected">
+                    <Setter Property="Background" Value="{StaticResource Brush.InfoSoft}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.InfoBorder}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Error">
+                    <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.DangerBorder}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="StateDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="9" />
+            <Setter Property="Height" Value="9" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="{StaticResource Brush.TextSubtle}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="Connecting">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Warning}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Connected">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Primary}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Error">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Danger}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Overline}">
+            <Setter Property="Foreground" Value="{StaticResource Brush.TextSubtle}" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <Style x:Key="FieldLabel" TargetType="Label" BasedOn="{StaticResource {x:Type Label}}">
             <Setter Property="Margin" Value="0,12,0,5" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+        </Style>
+
+        <Style x:Key="NumberBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="FontFamily" Value="{StaticResource Font.Numbers}" />
+        </Style>
+
+        <!-- Fila «nombre: valor» del estado del equipo -->
+        <Style x:Key="StatusName" TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Caption}">
+            <Setter Property="Margin" Value="0,0,12,0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
     </Window.Resources>
 
-    <DockPanel Margin="24">
-        <StackPanel DockPanel.Dock="Top">
-            <TextBlock Text="Conexión contador FPGA" Style="{StaticResource Style.Text.Title}" />
-            <TextBlock Text="Simulador del contador FPGA (Fpga:Simulate): no se abre ningún puerto." Style="{StaticResource Style.Text.Caption}" Foreground="{StaticResource Brush.Warning}"
-                       Visibility="{Binding IsSimulated, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.AutomationId="FpgaSimulatedNotice" />
+    <Grid Margin="28,4,28,22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Cabecera: identidad del contador (violeta, su color en la tabla) y estado de la conexión -->
+        <DockPanel Grid.Row="0">
+            <Border DockPanel.Dock="Right" Style="{StaticResource StateChip}" VerticalAlignment="Center"
+                    AutomationProperties.Name="Estado del contador FPGA" AutomationProperties.LiveSetting="Polite">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse Style="{StaticResource StateDot}" />
+                    <TextBlock Text="{Binding StateText}" Margin="8,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center"
+                               AutomationProperties.AutomationId="FpgaStateText" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </Border>
+            <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource Brush.CounterFpgaSoft}"
+                    BorderBrush="{StaticResource Brush.CounterFpgaBorder}" BorderThickness="1" VerticalAlignment="Top">
+                <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Pulse}" Fill="{StaticResource Brush.CounterFpga}" Width="22" Height="22" />
+            </Border>
+            <StackPanel Margin="16,0,0,0">
+                <TextBlock Text="Conexión contador FPGA" Style="{StaticResource Style.Text.Title}" FontSize="22" />
+                <TextBlock Style="{StaticResource Style.Text.Lead}" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="Conecta tu contador FPGA por USB, ponlo en AUTO y comprueba que no tenga alarmas. C1 cuenta el patrón (BNC1) y C2 el IBP (BNC2), a 5 V." />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Mensajes: simulación, error, aviso, información y operación en curso (con Cancelar) -->
+        <StackPanel Grid.Row="1" Margin="0,14,0,0">
+            <ContentControl Style="{StaticResource Style.Callout.Warning}" Margin="0,0,0,8"
+                            Content="MODO SIMULACIÓN: no hay un contador FPGA real; responde el simulador (Fpga:Simulate = true) y no se abre ningún puerto."
+                            Visibility="{Binding IsSimulated, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            AutomationProperties.AutomationId="FpgaSimulatedNotice" />
+            <ContentControl Content="{Binding ErrorMessage}" Style="{StaticResource Style.Callout.Danger}" Margin="0,0,0,8"
+                            AutomationProperties.AutomationId="FpgaErrorMessage" AutomationProperties.LiveSetting="Assertive" />
+            <ContentControl Content="{Binding WarningMessage}" Style="{StaticResource Style.Callout.Warning}" Margin="0,0,0,8" />
+            <ContentControl Content="{Binding InfoMessage}" Style="{StaticResource Style.Callout}" Margin="0,0,0,8"
+                            AutomationProperties.AutomationId="FpgaInfoMessage" AutomationProperties.LiveSetting="Polite" />
+            <DockPanel Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="0,0,0,8">
+                <Button DockPanel.Dock="Right" Content="Cancelar operación" Style="{StaticResource Style.Button.Ghost}" Command="{Binding CancelCommand}" MinHeight="30"
+                        AutomationProperties.AutomationId="FpgaCancelButton" ToolTip="Detener lo que se está haciendo (la conexión se mantiene)" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding BusyText}" Style="{StaticResource Style.Text.Caption}" AutomationProperties.LiveSetting="Polite" />
+                    <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,12,0" Background="Transparent" />
+                </StackPanel>
+            </DockPanel>
         </StackPanel>
 
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Content="Cancelar operación" Command="{Binding CancelCommand}" Style="{StaticResource Style.Button.Ghost}" Margin="0,0,8,0" AutomationProperties.AutomationId="FpgaCancelButton" />
-            <Button Content="Cerrar" Command="{Binding CloseCommand}" Style="{StaticResource Style.Button.Primary}" IsCancel="True" AutomationProperties.AutomationId="FpgaCloseButton" />
-        </StackPanel>
-
-        <Grid Margin="0,16,0,0">
+        <!-- Contenido -->
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="380" />
+                <ColumnDefinition Width="18" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="16" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
 
-            <Border Grid.Column="0" Style="{StaticResource Style.Card}" Padding="16">
-                <StackPanel>
-                    <TextBlock Text="PUERTO Y ESTADO" Style="{StaticResource Style.Text.Overline}" />
-                    <TextBlock Text="Puerto serie" Style="{StaticResource FieldLabel}" />
+            <!-- Columna izquierda: puerto, estado del equipo y registro -->
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="90" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Style="{StaticResource Style.Card}" Padding="18,16">
+                    <StackPanel>
+                        <TextBlock Text="1 · PUERTO SERIE (USB)" Style="{StaticResource SectionTitle}" />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Buscar" Command="{Binding RefreshPortsCommand}" Style="{StaticResource Style.Button.Secondary}"
+                                    Margin="8,0,0,0" MinWidth="90" ToolTip="Buscar puertos serie (los FT232RL salen primero)"
+                                    AutomationProperties.AutomationId="FpgaRefreshPortsButton" />
+                            <ComboBox ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}"
+                                      AutomationProperties.Name="Puerto serie del contador FPGA" AutomationProperties.AutomationId="FpgaPortCombo">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel AutomationProperties.Name="{Binding PortName}">
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource Style.Chip.Counter.Fpga}" Margin="8,0,0,0"
+                                                    Visibility="{Binding IsFtdiCounterCandidate, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                    ToolTip="Adaptador FT232RL: probablemente es el contador FPGA">
+                                                <TextBlock Text="FT232RL" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.CounterFpga}" />
+                                            </Border>
+                                            <TextBlock Text="{Binding PortName}" FontFamily="{StaticResource Font.Mono}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Description}" Style="{StaticResource Style.Text.Caption}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Style.Text.Caption}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="El puerto de la CNC (COM11) no aparece nunca en esta lista." />
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button Content="Conectar" Command="{Binding ConnectCommand}" Style="{StaticResource Style.Button.Primary}" MinWidth="120"
+                                    behaviors:FieldAssist.Icon="{StaticResource Icon.Play}" AutomationProperties.AutomationId="FpgaConnectButton" />
+                            <Button Content="Desconectar" Command="{Binding DisconnectCommand}" Style="{StaticResource Style.Button.Secondary}" MinWidth="120" Margin="10,0,0,0"
+                                    behaviors:FieldAssist.Icon="{StaticResource Icon.Stop}" AutomationProperties.AutomationId="FpgaDisconnectButton" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="1" Style="{StaticResource Style.Card}" Padding="18,16" Margin="0,14,0,0">
+                    <StackPanel>
+                        <TextBlock Text="ESTADO DEL EQUIPO" Style="{StaticResource SectionTitle}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Text="Identidad" Style="{StaticResource StatusName}" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" TextWrapping="Wrap" FontSize="12.5" Margin="0,0,0,8"
+                                       AutomationProperties.AutomationId="FpgaIdentityText">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="{Binding IdentityText}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IdentityText}" Value="">
+                                                <Setter Property="Text" Value="Sin equipo conectado" />
+                                                <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <!-- Selector AUTO / MAN: en MANUAL no se puede medir; aviso ámbar con icono -->
+                            <TextBlock Grid.Row="1" Text="Selector" Style="{StaticResource StatusName}" />
+                            <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
+                                <Path x:Name="ModeIcon" Width="14" Height="14" Margin="0,1,6,0" VerticalAlignment="Top">
+                                    <Path.Style>
+                                        <Style TargetType="Path" BasedOn="{StaticResource Style.Icon}">
+                                            <Setter Property="Data" Value="{StaticResource Icon.CheckCircle}" />
+                                            <Setter Property="Fill" Value="{StaticResource Brush.Success}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ModeText, Converter={StaticResource TextContainsConverter}, ConverterParameter='MANUAL'}" Value="True">
+                                                    <Setter Property="Data" Value="{StaticResource Icon.Alert}" />
+                                                    <Setter Property="Fill" Value="{StaticResource Brush.Warning}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding ModeText}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                                <TextBlock TextWrapping="Wrap" MaxWidth="250" FontWeight="SemiBold" FontSize="12.5"
+                                           AutomationProperties.AutomationId="FpgaModeText" AutomationProperties.LiveSetting="Polite">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="{Binding ModeText}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ModeText, Converter={StaticResource TextContainsConverter}, ConverterParameter='MANUAL'}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource Brush.Warning}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding ModeText}" Value="">
+                                                    <Setter Property="Text" Value="—" />
+                                                    <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+                                                    <Setter Property="FontWeight" Value="Normal" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+
+                            <!-- Alarmas con su nombre («Alarmas: pérdida de señal, …»): rojo con icono si hay alguna -->
+                            <TextBlock Grid.Row="2" Text="Alarmas" Style="{StaticResource StatusName}" />
+                            <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                                <Path Width="14" Height="14" Margin="0,1,6,0" VerticalAlignment="Top">
+                                    <Path.Style>
+                                        <Style TargetType="Path" BasedOn="{StaticResource Style.Icon}">
+                                            <Setter Property="Data" Value="{StaticResource Icon.CheckCircle}" />
+                                            <Setter Property="Fill" Value="{StaticResource Brush.Success}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasAlarms}" Value="True">
+                                                    <Setter Property="Data" Value="{StaticResource Icon.AlertCircle}" />
+                                                    <Setter Property="Fill" Value="{StaticResource Brush.Danger}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding AlarmsText}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                                <TextBlock TextWrapping="Wrap" MaxWidth="250" FontSize="12.5"
+                                           AutomationProperties.AutomationId="FpgaAlarmsText" AutomationProperties.LiveSetting="Polite">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="{Binding AlarmsText}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasAlarms}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding AlarmsText}" Value="">
+                                                    <Setter Property="Text" Value="—" />
+                                                    <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button Content="Leer estado" Command="{Binding ReadStatusCommand}" Style="{StaticResource Style.Button.Secondary}" MinHeight="32" Padding="12,0"
+                                    behaviors:FieldAssist.Icon="{StaticResource Icon.Restart}" ToolTip="Volver a preguntar al contador su modo y sus alarmas"
+                                    AutomationProperties.AutomationId="FpgaReadStatusButton" />
+                            <Button Content="Borrar alarmas" Command="{Binding ClearAlarmsCommand}" Style="{StaticResource Style.Button.Ghost}" MinHeight="32" Padding="12,0" Margin="8,0,0,0"
+                                    behaviors:FieldAssist.Icon="{StaticResource Icon.Delete}" ToolTip="Borrar las alarmas guardadas en el contador (las que sigan activas volverán a salir)"
+                                    AutomationProperties.AutomationId="FpgaClearAlarmsButton" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="2" Style="{StaticResource Style.Card.Flat}" Padding="14,12" Margin="0,14,0,0">
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Buscar" Command="{Binding RefreshPortsCommand}" Style="{StaticResource Style.Button.Secondary}" Margin="8,0,0,0"
-                                AutomationProperties.AutomationId="FpgaRefreshPortsButton" />
-                        <ComboBox ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}" DisplayMemberPath="PortName"
-                                  AutomationProperties.Name="Puerto serie del contador FPGA" AutomationProperties.AutomationId="FpgaPortCombo" />
+                        <TextBlock DockPanel.Dock="Top" Text="REGISTRO (más reciente arriba)" Style="{StaticResource SectionTitle}" />
+                        <ListBox ItemsSource="{Binding Log}" FontFamily="{StaticResource Font.Mono}" FontSize="11.5" Foreground="{StaticResource Brush.TextMuted}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                 AutomationProperties.AutomationId="FpgaLog" AutomationProperties.Name="Registro de comandos del contador FPGA" />
                     </DockPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button Content="Conectar" Command="{Binding ConnectCommand}" Style="{StaticResource Style.Button.Primary}" Margin="0,0,8,0" AutomationProperties.AutomationId="FpgaConnectButton" />
-                        <Button Content="Desconectar" Command="{Binding DisconnectCommand}" Style="{StaticResource Style.Button.Secondary}" AutomationProperties.AutomationId="FpgaDisconnectButton" />
-                    </StackPanel>
-                    <TextBlock Text="Estado" Style="{StaticResource FieldLabel}" />
-                    <TextBlock Text="{Binding StateText}" Style="{StaticResource Style.Text.Subtitle}" AutomationProperties.AutomationId="FpgaStateText" AutomationProperties.LiveSetting="Polite" />
-                    <TextBlock Text="{Binding IdentityText}" Style="{StaticResource Style.Text.Caption}" TextWrapping="Wrap" AutomationProperties.AutomationId="FpgaIdentityText" />
-                    <TextBlock Text="Selector AUTO / MAN" Style="{StaticResource FieldLabel}" />
-                    <TextBlock Text="{Binding ModeText}" AutomationProperties.AutomationId="FpgaModeText" />
-                    <TextBlock Text="Alarmas" Style="{StaticResource FieldLabel}" />
-                    <TextBlock Text="{Binding AlarmsText}" TextWrapping="Wrap" AutomationProperties.AutomationId="FpgaAlarmsText" />
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Content="Leer estado" Command="{Binding ReadStatusCommand}" Style="{StaticResource Style.Button.Ghost}" Margin="0,0,8,0" AutomationProperties.AutomationId="FpgaReadStatusButton" />
-                        <Button Content="Borrar alarmas" Command="{Binding ClearAlarmsCommand}" Style="{StaticResource Style.Button.Ghost}" AutomationProperties.AutomationId="FpgaClearAlarmsButton" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
+                </Border>
+            </Grid>
 
-            <Border Grid.Column="2" Style="{StaticResource Style.Card}" Padding="16">
+            <!-- Columna derecha: configuración y lectura de prueba -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
                 <StackPanel>
-                    <TextBlock Text="CONFIGURACIÓN" Style="{StaticResource Style.Text.Overline}" />
-                    <TextBlock Text="Canales: C1 = patrón (BNC1 a 5 V) · C2 = IBP (BNC2 a 5 V)" Style="{StaticResource Style.Text.Caption}" TextWrapping="Wrap" />
-                    <TextBlock Text="Factor de corrección de la base de tiempo [ppm]" Style="{StaticResource FieldLabel}" />
-                    <TextBox Text="{Binding CorrectionPpmText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Factor de corrección de la base de tiempo en ppm" AutomationProperties.AutomationId="FpgaCorrectionPpm" />
-                    <TextBlock Text="Negativo si el FPGA mide tiempos de menos (p. ej. −16). Tiempo corregido = tiempo del FPGA · (1 + ppm · 10⁻⁶)." Style="{StaticResource Style.Text.Caption}" TextWrapping="Wrap" />
-                    <TextBlock Text="Filtro del patrón [ciclos de 10 ns]" Style="{StaticResource FieldLabel}" />
-                    <TextBox Text="{Binding ReferenceFilterText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Filtro del canal del patrón" AutomationProperties.AutomationId="FpgaReferenceFilter" />
-                    <TextBlock Text="Filtro del IBP [ciclos de 10 ns]" Style="{StaticResource FieldLabel}" />
-                    <TextBox Text="{Binding UnderTestFilterText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Filtro del canal del IBP" AutomationProperties.AutomationId="FpgaUnderTestFilter" />
-                    <TextBlock Text="Ventana de frecuencia [ms]" Style="{StaticResource FieldLabel}" />
-                    <TextBox Text="{Binding FrequencyGateText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Ventana de la medida de frecuencia en milisegundos" AutomationProperties.AutomationId="FpgaFrequencyGate" />
-                    <TextBlock Text="Tolerancia de la validación frente al FCA3100 [ppm]" Style="{StaticResource FieldLabel}" />
-                    <TextBox Text="{Binding ToleranceText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tolerancia de la validación en ppm" AutomationProperties.AutomationId="FpgaTolerancePpm" />
-                    <Button Content="Guardar configuración" Command="{Binding SaveSettingsCommand}" Style="{StaticResource Style.Button.Primary}" HorizontalAlignment="Left" Margin="0,12,0,0"
-                            AutomationProperties.AutomationId="FpgaSaveSettingsButton" />
-                </StackPanel>
-            </Border>
+                    <Border Style="{StaticResource Style.Card}" Padding="20,16">
+                        <StackPanel>
+                            <TextBlock Text="2 · CONFIGURACIÓN" Style="{StaticResource SectionTitle}" />
 
-            <DockPanel Grid.Row="2" Grid.ColumnSpan="3">
-                <StackPanel DockPanel.Dock="Top">
-                    <TextBlock Text="{Binding BusyText}" Style="{StaticResource Style.Text.Caption}" Visibility="{Binding BusyText, Converter={StaticResource NullToCollapsedConverter}}" />
-                    <TextBlock Text="{Binding InfoMessage}" TextWrapping="Wrap" Visibility="{Binding InfoMessage, Converter={StaticResource NullToCollapsedConverter}}" AutomationProperties.AutomationId="FpgaInfoMessage" />
-                    <TextBlock Text="{Binding WarningMessage}" TextWrapping="Wrap" Foreground="{StaticResource Brush.Warning}" Visibility="{Binding WarningMessage, Converter={StaticResource NullToCollapsedConverter}}" />
-                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="{StaticResource Brush.Danger}" Visibility="{Binding ErrorMessage, Converter={StaticResource NullToCollapsedConverter}}"
-                               AutomationProperties.AutomationId="FpgaErrorMessage" AutomationProperties.LiveSetting="Assertive" />
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
-                        <Button Content="Lectura de prueba (1 s)" Command="{Binding TestReadCommand}" Style="{StaticResource Style.Button.Secondary}" Margin="0,0,12,0" AutomationProperties.AutomationId="FpgaTestReadButton" />
-                        <TextBlock Text="{Binding TestResultText}" VerticalAlignment="Center" AutomationProperties.AutomationId="FpgaTestResult" />
-                    </StackPanel>
-                    <TextBlock Text="REGISTRO DE COMANDOS" Style="{StaticResource Style.Text.Overline}" />
+                            <!-- Factor ppm: lo más importante de la configuración; admite negativos -->
+                            <Label Style="{StaticResource FieldLabel}" Margin="0,0,0,5" Target="{Binding ElementName=PpmBox}"
+                                   Content="_Factor de corrección de la base de tiempo [ppm]" />
+                            <DockPanel>
+                                <TextBox x:Name="PpmBox" DockPanel.Dock="Left" Width="140" Style="{StaticResource NumberBox}" FontSize="16"
+                                         Text="{Binding CorrectionPpmText, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="Factor de corrección de la base de tiempo en ppm" AutomationProperties.AutomationId="FpgaCorrectionPpm"
+                                         ToolTip="Número con signo, p. ej. −16 o 3,5 (coma o punto)" />
+                                <TextBlock Style="{StaticResource Style.Text.Caption}" Margin="12,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"
+                                           Text="Negativo si el FPGA mide tiempos de menos (p. ej. −16). La «corrección sugerida» del paso 3 te dice qué valor poner." />
+                            </DockPanel>
+                            <Border Background="{StaticResource Brush.SurfaceAlt}" CornerRadius="6" Padding="10,6" Margin="0,8,0,0" HorizontalAlignment="Left">
+                                <TextBlock FontFamily="{StaticResource Font.Mono}" FontSize="12" Foreground="{StaticResource Brush.TextMuted}"
+                                           Text="tiempo corregido = tiempo del FPGA · (1 + ppm · 10⁻⁶)" />
+                            </Border>
+
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <StackPanel Grid.Row="0" Grid.Column="0">
+                                    <Label Style="{StaticResource FieldLabel}" Target="{Binding ElementName=ReferenceFilterBox}" Content="Filtro del patrón (C1) [ciclos de 10 ns]" />
+                                    <TextBox x:Name="ReferenceFilterBox" Style="{StaticResource NumberBox}" Text="{Binding ReferenceFilterText, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.Name="Filtro del canal del patrón" AutomationProperties.AutomationId="FpgaReferenceFilter"
+                                             ToolTip="Antirrebote: de 0 a 255 ciclos de 10 ns" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="0" Grid.Column="2">
+                                    <Label Style="{StaticResource FieldLabel}" Target="{Binding ElementName=UnderTestFilterBox}" Content="Filtro del IBP (C2) [ciclos de 10 ns]" />
+                                    <TextBox x:Name="UnderTestFilterBox" Style="{StaticResource NumberBox}" Text="{Binding UnderTestFilterText, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.Name="Filtro del canal del IBP" AutomationProperties.AutomationId="FpgaUnderTestFilter"
+                                             ToolTip="Antirrebote: de 0 a 255 ciclos de 10 ns" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="0">
+                                    <Label Style="{StaticResource FieldLabel}" Target="{Binding ElementName=FrequencyGateBox}" Content="Ventana de frecuencia [ms]" />
+                                    <TextBox x:Name="FrequencyGateBox" Style="{StaticResource NumberBox}" Text="{Binding FrequencyGateText, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.Name="Ventana de la medida de frecuencia en milisegundos" AutomationProperties.AutomationId="FpgaFrequencyGate"
+                                             ToolTip="Tiempo de la medida de frecuencia al terminar cada fila (1 a 40 000 ms)" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="2">
+                                    <Label Style="{StaticResource FieldLabel}" Target="{Binding ElementName=ToleranceBox}" Content="Tolerancia de la validación [ppm]" />
+                                    <TextBox x:Name="ToleranceBox" Style="{StaticResource NumberBox}" Text="{Binding ToleranceText, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.Name="Tolerancia de la validación frente al FCA3100 en ppm" AutomationProperties.AutomationId="FpgaTolerancePpm"
+                                             ToolTip="Límite con el que la validación del paso 3 dice si el FPGA «cumple» frente al FCA3100" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Height="1" Background="{StaticResource Brush.Border}" Margin="0,16,0,12" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Guardar configuración" Command="{Binding SaveSettingsCommand}" Style="{StaticResource Style.Button.Primary}"
+                                        behaviors:FieldAssist.Icon="{StaticResource Icon.Save}" AutomationProperties.AutomationId="FpgaSaveSettingsButton"
+                                        ToolTip="Guarda la configuración y, si el contador está conectado, se la aplica" />
+                                <TextBlock Style="{StaticResource Style.Text.Caption}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"
+                                           Text="Si está conectado, se aplica al contador. Cambiar el ppm a mitad de un punto bloquea «Iniciar» hasta terminarlo o restablecerlo." />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Style.Card}" Padding="20,16" Margin="0,14,0,0">
+                        <StackPanel>
+                            <TextBlock Text="3 · LECTURA DE PRUEBA" Style="{StaticResource SectionTitle}" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Left" Content="Lectura de prueba (1 s)" Command="{Binding TestReadCommand}" Style="{StaticResource Style.Button.Secondary}"
+                                        behaviors:FieldAssist.Icon="{StaticResource Icon.Gauge}" MinWidth="190" VerticalAlignment="Top"
+                                        ToolTip="Abre la compuerta 1 s y muestra los pulsos del patrón (C1) y del IBP (C2)"
+                                        AutomationProperties.AutomationId="FpgaTestReadButton" />
+                                <TextBlock Style="{StaticResource Style.Text.Caption}" Margin="12,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"
+                                           Text="Comprueba que llegan pulsos por los dos canales antes de medir." />
+                            </DockPanel>
+                            <Border Background="{StaticResource Brush.SurfaceAlt}" CornerRadius="8" Padding="14,10" Margin="0,12,0,0"
+                                    Visibility="{Binding TestResultText, Converter={StaticResource NullToCollapsedConverter}}">
+                                <StackPanel>
+                                    <TextBlock Text="Última lectura de prueba" Style="{StaticResource Style.Text.Caption}" />
+                                    <TextBlock Text="{Binding TestResultText}" FontFamily="{StaticResource Font.Numbers}" FontSize="15" FontWeight="SemiBold" Margin="0,4,0,0"
+                                               TextWrapping="Wrap" AutomationProperties.AutomationId="FpgaTestResult" AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
-                <ListBox ItemsSource="{Binding Log}" FontFamily="Consolas" AutomationProperties.AutomationId="FpgaLog" AutomationProperties.Name="Registro de comandos del contador FPGA" />
-            </DockPanel>
+            </ScrollViewer>
         </Grid>
-    </DockPanel>
+
+        <!-- Pie -->
+        <DockPanel Grid.Row="3" Margin="0,16,0,0">
+            <Button DockPanel.Dock="Right" Content="Cerrar" IsCancel="True" Style="{StaticResource Style.Button.Secondary}" Command="{Binding CloseCommand}" MinWidth="110"
+                    AutomationProperties.AutomationId="FpgaCloseButton" />
+            <TextBlock Text="La conexión se mantiene al cerrar este panel y se cierra al salir de la aplicación."
+                       Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Center" />
+        </DockPanel>
+    </Grid>
 </Window>

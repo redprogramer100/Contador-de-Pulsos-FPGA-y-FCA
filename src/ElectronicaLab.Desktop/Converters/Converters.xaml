@@ -17,4 +17,10 @@
     <converters:TextContainsConverter x:Key="TextContainsConverter" />
     <converters:InitialConverter x:Key="InitialConverter" />
     <converters:OrdinalConverter x:Key="OrdinalConverter" />
+
+    <!-- Dos contadores (ADR 0012): nombre del contador, rótulo corto del selector, «valor ± U» y resultados lado a lado. -->
+    <converters:CounterKindNameConverter x:Key="CounterKindNameConverter" />
+    <converters:CounterSelectionShortLabelConverter x:Key="CounterSelectionShortLabelConverter" />
+    <converters:ValueWithUncertaintyConverter x:Key="ValueWithUncertaintyConverter" />
+    <converters:CounterPairsConverter x:Key="CounterPairsConverter" />
 </ResourceDictionary>

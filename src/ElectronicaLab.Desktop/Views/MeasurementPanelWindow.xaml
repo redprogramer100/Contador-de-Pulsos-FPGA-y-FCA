@@ -107,10 +107,10 @@
                         </Grid>
                     </Border>
                     <TextBlock Text="EQUIPOS" Style="{StaticResource Style.Text.Overline}" Margin="8,20,0,8" Foreground="{StaticResource Brush.TextSubtle}" />
-                    <Button Content="Conexión FCA3100" Style="{StaticResource Style.Button.Nav}" Command="{Binding OpenFca3100ConnectionCommand}" AutomationProperties.AutomationId="SidebarFca3100Button"
+                    <Button Content="Contador FCA3100" Style="{StaticResource Style.Button.Nav}" AutomationProperties.Name="Conexión FCA3100" Command="{Binding OpenFca3100ConnectionCommand}" AutomationProperties.AutomationId="SidebarFca3100Button"
                             behaviors:FieldAssist.Icon="{StaticResource Icon.Pulse}"
                             ToolTip="Conectar el contador Tektronix FCA3100 por USB y dejarlo listo para contar pulsos o medir frecuencia" />
-                    <Button Content="Conexión contador FPGA" Style="{StaticResource Style.Button.Nav}" Command="{Binding OpenFpgaConnectionCommand}" AutomationProperties.AutomationId="SidebarFpgaButton"
+                    <Button Content="Contador FPGA" Style="{StaticResource Style.Button.Nav}" AutomationProperties.Name="Conexión contador FPGA" Command="{Binding OpenFpgaConnectionCommand}" AutomationProperties.AutomationId="SidebarFpgaButton"
                             behaviors:FieldAssist.Icon="{StaticResource Icon.Pulse}"
                             ToolTip="Conectar el contador FPGA por USB (puerto serie), revisar modo AUTO y alarmas y fijar el factor de corrección en ppm" />
                     <Button Content="Configuración de patrones" Style="{StaticResource Style.Button.Nav}" Command="{Binding OpenInstrumentLibraryCommand}"
@@ -233,29 +233,48 @@
                 <TextBlock DockPanel.Dock="Right" Text="F5 iniciar · F6 parar" Style="{StaticResource Style.Text.Caption}"
                            Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,24,0"
                            Visibility="{Binding Wizard.CurrentStep, Converter={StaticResource EqualsToVisibilityConverter}, ConverterParameter=1}" />
+                <!-- Estado de cada contador en uso (con «Ambos», los dos). -->
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource Style.Text.Caption}" TextWrapping="NoWrap" AutomationProperties.AutomationId="StatusBarFca3100"
+                               Visibility="{Binding Wizard.Acquisition.UsesFca3100, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Run Text="FCA3100:" /> <Run Text="{Binding Wizard.Acquisition.Connection.StateText, Mode=OneWay}" Foreground="{StaticResource Brush.Text}" />
+                    </TextBlock>
+                    <TextBlock Text=" · " Style="{StaticResource Style.Text.Caption}"
+                               Visibility="{Binding Wizard.Acquisition.UsesBothCounters, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <TextBlock Style="{StaticResource Style.Text.Caption}" TextWrapping="NoWrap" AutomationProperties.AutomationId="StatusBarFpga"
+                               Visibility="{Binding Wizard.Acquisition.UsesFpga, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Run Text="Contador FPGA:" /> <Run Text="{Binding Wizard.Acquisition.FpgaStatusText, Mode=OneWay}" Foreground="{StaticResource Brush.Text}" />
+                    </TextBlock>
+                </StackPanel>
                 <Grid>
                     <TextBlock Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                AutomationProperties.AutomationId="StatusBarText"
                                Visibility="{Binding Wizard.CurrentStep, Converter={StaticResource EqualsToVisibilityConverter}, ConverterParameter=1}">
-                        <Run Text="Contador FCA3100:" /> <Run Text="{Binding Wizard.Acquisition.Connection.StateText, Mode=OneWay}" Foreground="{StaticResource Brush.Text}" />
                         <Run Text=" · " /><Run Text="{Binding Wizard.Acquisition.StatusText, Mode=OneWay}" />
                     </TextBlock>
-                    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                               AutomationProperties.AutomationId="StatusBarStepText">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Caption}">
+                    <!-- Pasos 2 y 3 (QA3-007): el punto y el contador que se están viendo, no el contador de filas del paso 1. -->
+                    <DockPanel>
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Wizard.CurrentStep}" Value="1">
                                         <Setter Property="Visibility" Value="Collapsed" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </TextBlock.Style>
-                        <Run Text="Contador FCA3100:" /> <Run Text="{Binding Wizard.Acquisition.Connection.StateText, Mode=OneWay}" Foreground="{StaticResource Brush.Text}" />
-                        <Run Text=" · Paso" /> <Run Text="{Binding Wizard.CurrentStep, Mode=OneWay}" /> <Run Text="de 3:" />
-                        <Run Text="{Binding Wizard.CurrentStepTitle, Mode=OneWay}" Foreground="{StaticResource Brush.Text}" />
-                        <Run Text="· Medición: " /><Run Text="{Binding Wizard.Acquisition.CompletedSummary, Mode=OneWay}" />
-                    </TextBlock>
+                        </DockPanel.Style>
+                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                   AutomationProperties.AutomationId="StatusBarStepText">
+                            <Run Text=" · Paso" /> <Run Text="{Binding Wizard.CurrentStep, Mode=OneWay}" /> <Run Text="de 3:" />
+                            <Run Text="{Binding Wizard.CurrentStepTitle, Mode=OneWay}" Foreground="{StaticResource Brush.Text}" />
+                            <Run Text="· detalle:" /> <Run Text="{Binding Wizard.Results.SelectedPointTitle, Mode=OneWay}" Foreground="{StaticResource Brush.Text}" />
+                            <Run Text="· puntos de caudal:" /> <Run Text="{Binding Wizard.Acquisition.Points.Count, Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Center" TextWrapping="NoWrap"
+                                   Visibility="{Binding Wizard.Workspace.HasMultipleCounters, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <Run Text=" · contador:" /> <Run Text="{Binding Wizard.Workspace.SelectedCounterName, Mode=OneWay}" Foreground="{StaticResource Brush.Text}" />
+                        </TextBlock>
+                    </DockPanel>
                 </Grid>
             </DockPanel>
         </Border>
