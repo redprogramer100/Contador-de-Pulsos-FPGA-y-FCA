@@ -1,0 +1,51 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+\chapter{Estructura del sistema}
+\label{cap:estructura}
+% arc42 §5 (vista de bloques) + C4 nivel 2 (contenedores) y nivel 3 (componentes).
+% Refleja la solución REAL: lee *.sln y *.csproj antes de escribir.
+
+\section{Estructura de la solución}
+\begin{lstlisting}[language={},numbers=none,caption={Árbol de la solución.}]
+MiApp.sln
+├── src/
+│   ├── MiApp.Domain/          Entidades y reglas de negocio
+│   ├── MiApp.Application/     Casos de uso, interfaces, DTOs
+│   ├── MiApp.Infrastructure/  Persistencia, archivos, HTTP
+│   └── MiApp.Wpf/             Vistas, ViewModels, composición
+└── tests/
+\end{lstlisting}
+
+\section{Proyectos y dependencias (C4 nivel 2)}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=1.2cm and 1.0cm]
+  \node[c4contenedor] (wpf) {\textbf{MiApp.Wpf}\\[2pt]\scriptsize[WPF, .NET 8]\\ Vistas y ViewModels};
+  \node[c4contenedor, below=of wpf] (app) {\textbf{MiApp.Application}\\[2pt]\scriptsize[.NET 8]\\ Casos de uso};
+  \node[c4contenedor, below=of app] (dom) {\textbf{MiApp.Domain}\\[2pt]\scriptsize[.NET 8]\\ Reglas de negocio};
+  \node[c4contenedor, right=2.4cm of app] (inf) {\textbf{MiApp.Infrastructure}\\[2pt]\scriptsize[EF Core]\\ Implementaciones};
+  \node[c4bd, below=of inf] (bd) {\textbf{Base de datos}\\[2pt]\scriptsize[SQLite]};
+  \node[c4limite, fit=(wpf)(app)(dom)(inf), label={[font=\sffamily\scriptsize,text=docGris]above left:\DocProyecto}] {};
+  \draw[c4rel] (wpf) -- node[c4etq,left]{depende de} (app);
+  \draw[c4rel] (app) -- node[c4etq,left]{depende de} (dom);
+  \draw[c4rel] (inf) -- node[c4etq,above]{implementa} (app);
+  \draw[c4rel] (inf) -- node[c4etq,right]{lee/escribe} (bd);
+\end{tikzpicture}
+\caption{Proyectos de la solución y sus dependencias.}\label{fig:c4-contenedores}
+\end{figure}
+\leyendac{Las flechas apuntan hacia la dependencia. \codigo{Domain} no depende de nadie.}
+
+\section{Responsabilidad de cada proyecto}
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule \textbf{Proyecto} & \textbf{Responsabilidad} \\ \midrule
+\codigo{MiApp.Domain} & \pendiente{} \\
+\codigo{MiApp.Application} & \pendiente{} \\
+\codigo{MiApp.Infrastructure} & \pendiente{} \\
+\codigo{MiApp.Wpf} & \pendiente{} \\
+\bottomrule
+\end{tabularx}
+
+\section{Componentes (C4 nivel 3)}
+% Un diagrama por proyecto relevante: ViewModels, servicios, repositorios y sus relaciones.
+\pendiente{diagrama de componentes del proyecto principal}
+
+\end{document}

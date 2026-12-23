@@ -1,0 +1,18 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+% Índice del registro de modificaciones. La MÁS RECIENTE va PRIMERO.
+% El agente agrega una línea \subfile{...} arriba por cada modificación nueva.
+% Las modificaciones publicadas no se reescriben: si algo cambia después, se documenta
+% en una modificación nueva que la referencia.
+
+\chapter*{Historial de versiones}
+\addcontentsline{toc}{chapter}{Historial de versiones}
+\begin{longtable}{@{}l l l p{0.55\linewidth}@{}}
+\toprule \textbf{Versión} & \textbf{Fecha} & \textbf{Mod.} & \textbf{Resumen} \\ \midrule
+0.1.0 & 2026-11-06 & \ref{mod:0001} & Estructura inicial de la solución. \\
+\bottomrule
+\end{longtable}
+
+% --- Modificaciones (nueva arriba) ---
+\subfile{0001-2026-11-06-estructura-inicial}
+\end{document}

@@ -1,0 +1,20 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:converters="clr-namespace:ElectronicaLab.Desktop.Converters">
+    <!-- Conversores disponibles en toda la app (no son visuales: no forman parte del tema). -->
+    <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+    <converters:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
+    <converters:InverseBooleanConverter x:Key="InverseBooleanConverter" />
+    <converters:EqualsToVisibilityConverter x:Key="EqualsToVisibilityConverter" />
+    <converters:EnumToBooleanConverter x:Key="EnumToBooleanConverter" />
+    <converters:NullToCollapsedConverter x:Key="NullToCollapsedConverter" />
+    <converters:NullableNumberConverter x:Key="NullableNumberConverter" />
+    <converters:SecretInputsConverter x:Key="SecretInputsConverter" />
+
+    <!-- Conversores visuales del diseñador (solo presentación). -->
+    <converters:PasswordStrengthLevelConverter x:Key="PasswordStrengthLevelConverter" />
+    <converters:ErrorBandConverter x:Key="ErrorBandConverter" WarningThreshold="0.5" DangerThreshold="1.0" />
+    <converters:TextContainsConverter x:Key="TextContainsConverter" />
+    <converters:InitialConverter x:Key="InitialConverter" />
+    <converters:OrdinalConverter x:Key="OrdinalConverter" />
+</ResourceDictionary>

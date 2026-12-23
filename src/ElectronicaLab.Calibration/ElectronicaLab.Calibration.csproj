@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Motor de cálculo de calibración de medidores de flujo (MF, error, presupuesto de incertidumbre).
+       COPIA CONTROLADA de FlujoCal.Core (Calculo/, Modelo/ y la biblioteca de instrumentos). Ver docs/adr/0009.
+       Sin dependencias: ni UI, ni QuestPDF, ni ClosedXML. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>ElectronicaLab.Calibration</RootNamespace>
+    <!-- El código se mantiene lo más parecido posible al origen para poder compararlo archivo por archivo (ADR 0009).
+         Por eso, SOLO en este proyecto, no se exige documentación XML en cada miembro (CS1591) ni las reglas de estilo
+         que obligarían a reescribirlo: llaves obligatorias (IDE0011), campos públicos del vector de entrada (CA1051),
+         listas y arreglos mutables en los DTO que se serializan a JSON (CA1002, CA2227, CA1819). -->
+    <NoWarn>$(NoWarn);CS1591;IDE0011;CA1051;CA1002;CA2227;CA1819</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ElectronicaLab.Tests" />
+  </ItemGroup>
+</Project>

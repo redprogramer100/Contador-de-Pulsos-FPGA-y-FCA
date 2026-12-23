@@ -1,0 +1,16 @@
+﻿<Application x:Class="ElectronicaLab.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown">
+    <!-- Sin StartupUri: la primera ventana la abre App.xaml.cs (asistente de primer arranque o Login).
+         ShutdownMode explícito porque se cambia de ventana principal; WindowService cierra la app si el usuario
+         cierra la ventana principal. El diseñador puede sustituir el tema fusionado aquí. -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Theme.Dark.xaml" />
+                <ResourceDictionary Source="Converters/Converters.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

@@ -1,0 +1,30 @@
+<Project>
+  <!-- Ajustes comunes a todos los proyectos de Electrónica Lab. Ver docs/adr/0001-estructura-de-solucion.md -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <Deterministic>true</Deterministic>
+    <NeutralLanguage>es</NeutralLanguage>
+    <SatelliteResourceLanguages>es;en</SatelliteResourceLanguages>
+
+    <!-- Auditoría de vulnerabilidades NuGet en cada restauración (incluye dependencias transitivas). -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+  </PropertyGroup>
+
+  <!-- Metadatos de propiedad: aparecen en Propiedades > Detalles del .exe / .dll -->
+  <PropertyGroup>
+    <Company>Electrónica Lab</Company>
+    <Product>Electrónica Lab</Product>
+    <Authors>Electrónica Lab</Authors>
+    <Copyright>© 2026 Electrónica Lab. Todos los derechos reservados.</Copyright>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

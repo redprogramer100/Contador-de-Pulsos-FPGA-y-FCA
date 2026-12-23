@@ -1,0 +1,307 @@
+<UserControl x:Class="ElectronicaLab.Desktop.Views.Wizard.UncertaintyPageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:wizard="clr-namespace:ElectronicaLab.Desktop.ViewModels.Wizard"
+             xmlns:behaviors="clr-namespace:ElectronicaLab.Desktop.Behaviors"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=wizard:UncertaintyPageViewModel, IsDesignTimeCreatable=False}"
+             d:DesignWidth="1100" d:DesignHeight="700">
+    <!--
+        Página 3: entradas del motor a la izquierda (sensores, ambiente del punto, Tref, k, piso) y, a la derecha, el resumen
+        por punto (elige el punto; selección compartida con el paso 2), el resultado MF ± U y E ± U del punto con sus totales
+        y, a elegir, el presupuesto de incertidumbre o los avisos. Todo cambio recalcula al salir del campo.
+        Pensada para 1366×768: resumen con altura acotada y presupuesto/avisos en el mismo espacio (conmutador).
+    -->
+    <UserControl.Resources>
+        <Style x:Key="FieldLabel" TargetType="Label" BasedOn="{StaticResource {x:Type Label}}">
+            <Setter Property="Margin" Value="0,8,0,4" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style x:Key="AmbientBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="FontFamily" Value="{StaticResource Font.Numbers}" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+        <!-- Visible solo con varios puntos (con uno solo, el resumen repetiría el resultado). -->
+        <Style x:Key="MultiPointOnly" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasMultiplePoints}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="330" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ===================== Entradas ===================== -->
+        <Border Grid.Column="0" Style="{StaticResource Style.Card}" Padding="16,14" Margin="0,0,8,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="SENSORES (BIBLIOTECA)" Style="{StaticResource Style.Text.Overline}" />
+                    <Label Content="Temperatura del patrón" Style="{StaticResource FieldLabel}" />
+                    <ComboBox ItemsSource="{Binding TemperatureSensors}" SelectedItem="{Binding ReferenceTemperatureSensor}" DisplayMemberPath="Display"
+                              AutomationProperties.AutomationId="ReferenceTemperatureSensor" AutomationProperties.Name="Sensor de temperatura del patrón" />
+                    <Label Content="Temperatura del IBP" Style="{StaticResource FieldLabel}" />
+                    <ComboBox ItemsSource="{Binding TemperatureSensors}" SelectedItem="{Binding UnderTestTemperatureSensor}" DisplayMemberPath="Display"
+                              AutomationProperties.AutomationId="UnderTestTemperatureSensor" AutomationProperties.Name="Sensor de temperatura del IBP" />
+                    <Label Content="Presión del patrón" Style="{StaticResource FieldLabel}" />
+                    <ComboBox ItemsSource="{Binding PressureSensors}" SelectedItem="{Binding ReferencePressureSensor}" DisplayMemberPath="Display"
+                              AutomationProperties.AutomationId="ReferencePressureSensor" AutomationProperties.Name="Sensor de presión del patrón" />
+                    <Label Content="Presión del IBP" Style="{StaticResource FieldLabel}" />
+                    <ComboBox ItemsSource="{Binding PressureSensors}" SelectedItem="{Binding UnderTestPressureSensor}" DisplayMemberPath="Display"
+                              AutomationProperties.AutomationId="UnderTestPressureSensor" AutomationProperties.Name="Sensor de presión del IBP" />
+
+                    <TextBlock Text="CONDICIONES AMBIENTALES DEL PUNTO" Style="{StaticResource Style.Text.Overline}" Margin="0,18,0,4" />
+                    <Border Style="{StaticResource Style.Chip.SelectedPoint}" Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Style.Icon.Stroke}" Data="{StaticResource Icon.Wave}" Width="14" Height="14" Stroke="{StaticResource Brush.AccentBright}" Margin="0,0,7,0" />
+                            <TextBlock Text="{Binding SelectedPointTitle}" FontWeight="SemiBold" AutomationProperties.AutomationId="AmbientPointTitle" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="Lectura de la estación del laboratorio al inicio y al final de este punto (la planilla las toma por bloque). Deja una fila vacía si no la tomaste." Style="{StaticResource Style.Text.Caption}" TextWrapping="Wrap" />
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="56" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Column="1" Text="T [°C]" Style="{StaticResource Style.Text.Caption}" Margin="0,0,0,4" />
+                        <TextBlock Grid.Column="2" Text="HR [%]" Style="{StaticResource Style.Text.Caption}" Margin="0,0,0,4" />
+                        <TextBlock Grid.Column="3" Text="P [hPa]" Style="{StaticResource Style.Text.Caption}" Margin="0,0,0,4" />
+                        <TextBlock Grid.Row="1" Text="Inicio" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource AmbientBox}" Text="{Binding InitialTemperatureText, UpdateSourceTrigger=LostFocus}"
+                                 AutomationProperties.AutomationId="InitialTemperature" AutomationProperties.Name="Temperatura ambiente al inicio" />
+                        <TextBox Grid.Row="1" Grid.Column="2" Style="{StaticResource AmbientBox}" Text="{Binding InitialHumidityText, UpdateSourceTrigger=LostFocus}"
+                                 AutomationProperties.AutomationId="InitialHumidity" AutomationProperties.Name="Humedad relativa al inicio" />
+                        <TextBox Grid.Row="1" Grid.Column="3" Style="{StaticResource AmbientBox}" Text="{Binding InitialPressureText, UpdateSourceTrigger=LostFocus}" Margin="0"
+                                 AutomationProperties.AutomationId="InitialPressure" AutomationProperties.Name="Presión atmosférica al inicio" />
+                        <TextBlock Grid.Row="2" Text="Final" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource AmbientBox}" Text="{Binding FinalTemperatureText, UpdateSourceTrigger=LostFocus}" Margin="0,6,6,0"
+                                 AutomationProperties.AutomationId="FinalTemperature" AutomationProperties.Name="Temperatura ambiente al final" />
+                        <TextBox Grid.Row="2" Grid.Column="2" Style="{StaticResource AmbientBox}" Text="{Binding FinalHumidityText, UpdateSourceTrigger=LostFocus}" Margin="0,6,6,0"
+                                 AutomationProperties.AutomationId="FinalHumidity" AutomationProperties.Name="Humedad relativa al final" />
+                        <TextBox Grid.Row="2" Grid.Column="3" Style="{StaticResource AmbientBox}" Text="{Binding FinalPressureText, UpdateSourceTrigger=LostFocus}" Margin="0,6,0,0"
+                                 AutomationProperties.AutomationId="FinalPressure" AutomationProperties.Name="Presión atmosférica al final" />
+                    </Grid>
+
+                    <TextBlock Text="CÁLCULO" Style="{StaticResource Style.Text.Overline}" Margin="0,18,0,0" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <Label Content="T. de referencia [°C]" Style="{StaticResource FieldLabel}" />
+                            <TextBox Style="{StaticResource AmbientBox}" Margin="0" Text="{Binding ReferenceTemperatureText, UpdateSourceTrigger=LostFocus}"
+                                     AutomationProperties.AutomationId="ReferenceTemperature" AutomationProperties.Name="Temperatura de referencia" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <Label Content="Factor de cobertura k" Style="{StaticResource FieldLabel}" />
+                            <TextBox Style="{StaticResource AmbientBox}" Margin="0" Text="{Binding CoverageFactorText, UpdateSourceTrigger=LostFocus}"
+                                     AutomationProperties.AutomationId="CoverageFactor" AutomationProperties.Name="Factor de cobertura k" />
+                        </StackPanel>
+                    </Grid>
+                    <CheckBox IsChecked="{Binding ApplyUncertaintyFloor}" Margin="0,12,0,0" AutomationProperties.AutomationId="ApplyFloor"
+                              AutomationProperties.Name="Aplicar el piso de CMC de la planilla">
+                        <TextBlock Text="Aplicar el piso de CMC de la planilla (0,07 % masa–volumen / 0,08 % volumétrico)" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <ContentControl Style="{StaticResource Style.Callout.Danger}" Content="{Binding InputErrorText}" Margin="0,12,0,0" />
+                    <!-- QA3-008: ambiente de otro punto a medio escribir (no se usa en el cálculo; lo escrito se conserva) -->
+                    <ContentControl Style="{StaticResource Style.Callout.Warning}" Content="{Binding IncompleteAmbientText}" Margin="0,12,0,0"
+                                    AutomationProperties.AutomationId="IncompleteAmbientNotice" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- ===================== Resultado ===================== -->
+        <Grid Grid.Column="1" Margin="8,0,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" MinHeight="120" />
+            </Grid.RowDefinitions>
+
+            <!-- Resumen por punto: elige el punto cuyo resultado, presupuesto y ambiente se muestran (selección compartida con el paso 2) -->
+            <StackPanel Grid.Row="0" Margin="0,0,0,12" Style="{StaticResource MultiPointOnly}">
+                <DockPanel Margin="2,0,2,6">
+                    <TextBlock DockPanel.Dock="Right" Text="Elige un punto (clic o ↑ ↓)" Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Bottom" />
+                    <TextBlock Text="RESUMEN POR PUNTO DE CAUDAL" Style="{StaticResource Style.Text.Overline}" VerticalAlignment="Bottom" />
+                </DockPanel>
+                <!-- Anchos fijos y una última columna * con mínimo (no se colapsan); con más de 3 puntos desplaza en vertical -->
+                <DataGrid ItemsSource="{Binding PointSummaries}" SelectedIndex="{Binding SelectedPointIndex, Mode=TwoWay}" IsReadOnly="True" SelectionMode="Single"
+                          RowStyle="{StaticResource Style.DataGridRow.PointSummary}" MinRowHeight="30" MaxHeight="140"
+                          AutomationProperties.AutomationId="UncertaintyPointSummaryGrid" AutomationProperties.Name="Resumen por punto de caudal"
+                          AutomationProperties.HelpText="Un renglón por punto. El renglón elegido es el punto cuyo resultado y presupuesto se muestran.">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Punto" Width="82" CellTemplate="{StaticResource Template.PointSummary.NumberCell}" />
+                        <DataGridTextColumn Header="Caudal IBP [L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="80" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="MF" Binding="{Binding MeterFactor, StringFormat=0.00000}" Width="74" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="U(MF)" Binding="{Binding MeterFactorUncertainty, StringFormat=0.00000}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Error E [%]" Binding="{Binding ErrorPercent, StringFormat=+0.000;-0.000;0.000}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="U(E) [%]" Binding="{Binding ErrorUncertaintyPercentPoints, StringFormat=0.000}" Width="62" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="KF corregido [pulsos/L]" Binding="{Binding CorrectedKFactor, StringFormat=0.0000}" Width="86" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="U [%]" Binding="{Binding UncertaintyPercent, StringFormat=0.000}" Width="56" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTemplateColumn Header="Estado" Width="*" MinWidth="108" CellTemplate="{StaticResource Template.PointSummary.StatusCell}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </StackPanel>
+
+            <!-- Resultado del punto elegido con sus totales (uc, k, U) en la misma tarjeta -->
+            <Border Grid.Row="1" Style="{StaticResource Style.Card}" Padding="18,12">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Exportar a Excel" Style="{StaticResource Style.Button.Secondary}" VerticalAlignment="Top" MinHeight="36"
+                                Command="{Binding ExportCommand}" behaviors:FieldAssist.Icon="{StaticResource Icon.Save}" AutomationProperties.AutomationId="ExportResultsButton"
+                                ToolTip="Guardar el resumen y, por cada punto, mediciones, MF y error y presupuesto de incertidumbre en un libro de Excel" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="3" Height="22" CornerRadius="2" Background="{StaticResource Brush.Accent}" Margin="0,0,10,0" />
+                            <TextBlock Text="RESULTADO DEL" Style="{StaticResource Style.Text.Overline}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Border Style="{StaticResource Style.Chip.SelectedPoint}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource Style.Icon.Stroke}" Data="{StaticResource Icon.Wave}" Width="14" Height="14" Stroke="{StaticResource Brush.AccentBright}" Margin="0,0,7,0" />
+                                    <TextBlock Text="{Binding SelectedPointTitle}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </DockPanel>
+                    <WrapPanel Margin="0,6,0,0">
+                        <TextBlock Text="{Binding MeterFactorResultText}" Style="{StaticResource Style.Text.Value}" FontSize="24" Margin="0,0,28,0" VerticalAlignment="Bottom"
+                                   AutomationProperties.AutomationId="MeterFactorResult" />
+                        <TextBlock Text="{Binding ErrorResultText}" Style="{StaticResource Style.Text.Value}" FontSize="20" VerticalAlignment="Bottom" Margin="0,0,0,1"
+                                   AutomationProperties.AutomationId="ErrorResult" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding CoverageText}" Style="{StaticResource Style.Text.Caption}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                    <Border BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,8,0,0">
+                        <UniformGrid Columns="5">
+                            <StackPanel>
+                                <TextBlock Text="uc (MF)" Style="{StaticResource Style.Text.Caption}" />
+                                <TextBlock Text="{Binding Totals.IncertidumbreCombinada, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.000000'}" Style="{StaticResource Style.Text.ValueSmall}" FontSize="16" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="k" Style="{StaticResource Style.Text.Caption}" />
+                                <TextBlock Text="{Binding Totals.FactorCobertura, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.##'}" Style="{StaticResource Style.Text.ValueSmall}" FontSize="16" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="U (MF)" Style="{StaticResource Style.Text.Caption}" />
+                                <TextBlock Text="{Binding Totals.IncertidumbreExpandida, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.000000'}" Style="{StaticResource Style.Text.ValueSmall}" FontSize="16" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="U relativa calculada [%]" Style="{StaticResource Style.Text.Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="U relativa calculada [%]" />
+                                <TextBlock Text="{Binding Totals.IncertidumbreRelativa, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.0000'}" Style="{StaticResource Style.Text.ValueSmall}" FontSize="16" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="U relativa informada [%]" Style="{StaticResource Style.Text.Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="U relativa informada [%] (con el piso de CMC si se aplicó)" />
+                                <TextBlock Text="{Binding Totals.IncertidumbreReportada, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.0000'}" Style="{StaticResource Style.Text.ValueSmall}" FontSize="16" />
+                            </StackPanel>
+                        </UniformGrid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <ContentControl Grid.Row="2" Style="{StaticResource Style.Callout.Danger}" Content="{Binding ErrorMessage}" Margin="0,12,0,0" />
+
+            <!-- Conmutador de vista (solo presentación): presupuesto o avisos del motor -->
+            <Border Grid.Row="3" Style="{StaticResource Style.Segmented}" HorizontalAlignment="Left" Margin="0,12,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="BudgetView" GroupName="UncertaintyDetailView" IsChecked="True" Style="{StaticResource Style.RadioButton.Segment}" Padding="12,4"
+                                 behaviors:FieldAssist.Icon="{StaticResource Icon.ChartLine}" Content="Presupuesto de incertidumbre"
+                                 AutomationProperties.AutomationId="UncertaintyBudgetView" />
+                    <RadioButton x:Name="WarningsView" GroupName="UncertaintyDetailView" Padding="12,4" behaviors:FieldAssist.Icon="{StaticResource Icon.Alert}"
+                                 AutomationProperties.AutomationId="UncertaintyWarningsView"
+                                 Visibility="{Binding HasWarnings, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <RadioButton.Style>
+                            <Style TargetType="RadioButton" BasedOn="{StaticResource Style.RadioButton.Segment}">
+                                <Setter Property="Foreground" Value="{StaticResource Brush.Warning}" />
+                            </Style>
+                        </RadioButton.Style>
+                        <TextBlock><Run Text="Avisos del motor (" /><Run Text="{Binding Warnings.Count, Mode=OneWay}" /><Run Text=")" /></TextBlock>
+                    </RadioButton>
+                </StackPanel>
+            </Border>
+
+            <Grid Grid.Row="4" Margin="0,8,0,0">
+                <!-- Presupuesto. Columnas * con ancho mínimo: no se colapsan y, si no caben, la tabla desplaza en horizontal. -->
+                <DataGrid ItemsSource="{Binding Budget}" IsReadOnly="True" MinRowHeight="30" FrozenColumnCount="1"
+                          AutomationProperties.AutomationId="BudgetGrid" AutomationProperties.Name="Presupuesto de incertidumbre del punto elegido">
+                    <DataGrid.Style>
+                        <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsChecked, ElementName=WarningsView}" Value="True" />
+                                        <Condition Binding="{Binding HasWarnings}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.Style>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Fuente" Binding="{Binding Source}" Width="1.4*" MinWidth="120" />
+                        <DataGridTextColumn Header="Unidad" Binding="{Binding Unit}" Width="0.6*" MinWidth="52" />
+                        <DataGridTextColumn Header="Origen" Binding="{Binding Origin}" Width="0.9*" MinWidth="70" />
+                        <DataGridTextColumn Header="Tipo · distribución" Binding="{Binding Distribution}" Width="1.2*" MinWidth="96" />
+                        <DataGridTextColumn Header="u(xi)" Binding="{Binding StandardUncertainty, StringFormat=G4}" Width="0.9*" MinWidth="64" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Coeficiente ci" Binding="{Binding SensitivityCoefficient, StringFormat=G4}" Width="0.9*" MinWidth="70" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Contribución ci·u(xi)" Binding="{Binding Contribution, StringFormat=G4}" Width="0.9*" MinWidth="78" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                        <DataGridTextColumn Header="Aporte [%]" Binding="{Binding SharePercent, StringFormat=N2}" Width="0.7*" MinWidth="58" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Avisos del motor (del punto elegido): lista con desplazamiento propio -->
+                <Border Padding="14,10">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Style.Card.Flat}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsChecked, ElementName=WarningsView}" Value="True" />
+                                        <Condition Binding="{Binding HasWarnings}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Style.Text.Overline}" Foreground="{StaticResource Brush.Warning}" Margin="0,0,0,4">
+                            <Run Text="AVISOS DEL MOTOR ·" /> <Run Text="{Binding SelectedPointTitle, Mode=OneWay}" />
+                        </TextBlock>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Warnings}" AutomationProperties.AutomationId="UncertaintyWarnings" AutomationProperties.Name="Avisos del motor">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,3">
+                                            <Path DockPanel.Dock="Left" Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Alert}" Width="14" Height="14"
+                                                  Fill="{StaticResource Brush.Warning}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

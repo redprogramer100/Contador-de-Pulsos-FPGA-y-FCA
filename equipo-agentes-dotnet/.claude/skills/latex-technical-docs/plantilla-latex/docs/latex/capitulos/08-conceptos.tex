@@ -1,0 +1,26 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+\chapter{Conceptos transversales}
+% arc42 §8. Reglas que se aplican en todo el código: MVVM, DI, validación, errores,
+% logging, seguridad, asincronía, localización. Explica la regla y pon un ejemplo corto.
+
+\section{MVVM}
+Las vistas solo contienen XAML y enlaces; la lógica vive en ViewModels que heredan de
+\codigo{ObservableObject} y exponen comandos con \codigo{[RelayCommand]}.
+
+\section{Inyección de dependencias}
+\pendiente{dónde se registran los servicios y con qué ciclo de vida}
+
+\section{Validación y errores}
+\pendiente{}
+
+\section{Seguridad}
+\begin{seguridad}
+Resume aquí cómo se protegen secretos, contraseñas, consultas y archivos. No incluyas
+secretos reales, cadenas de conexión ni rutas internas.
+\end{seguridad}
+
+\section{Registro (logging)}
+\pendiente{}
+
+\end{document}

@@ -1,0 +1,14 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+\chapter{Requisitos de calidad}
+% arc42 §10. Escenarios medibles para los objetivos de calidad del capítulo 1.
+
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+\toprule \textbf{Atributo} & \textbf{Escenario} & \textbf{Medida} \\ \midrule
+Mantenibilidad & Un desarrollador nuevo agrega una pantalla. & Sin tocar más de una capa por responsabilidad. \\
+Fiabilidad & Se ejecutan las pruebas. & \codigo{dotnet test} en verde; cobertura $\geq$ 80\,\% en Domain y Application. \\
+Rendimiento & \pendiente{} & \pendiente{} \\
+\bottomrule
+\end{tabularx}
+
+\end{document}

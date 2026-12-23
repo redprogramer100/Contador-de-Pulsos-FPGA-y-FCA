@@ -1,0 +1,15 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+% Plantilla ADR (Michael Nygard). Copia este archivo como adr/NNNN-titulo-corto.tex.
+\section{ADR-0001: Arquitectura por capas con MVVM}
+\label{adr:0001}
+\textbf{Estado:} Aceptada \quad \textbf{Fecha:} 2026-11-06 \quad \textbf{Modificación:} \ref{mod:0001}
+
+\paragraph{Contexto.} La aplicación debe poder crecer y ser mantenida por personas que no la escribieron, y su lógica debe poder probarse sin abrir ventanas.
+
+\paragraph{Decisión.} Separar la solución en \codigo{Domain}, \codigo{Application}, \codigo{Infrastructure} y \codigo{Wpf}, y usar MVVM con CommunityToolkit.Mvvm e inyección de dependencias.
+
+\paragraph{Consecuencias.} \textbf{A favor:} lógica probable con xUnit, vistas reemplazables, dependencias claras. \textbf{En contra:} más proyectos y archivos que en una aplicación de un solo proyecto.
+
+\paragraph{Alternativas descartadas.} Code-behind con lógica (difícil de probar); un único proyecto (acopla UI y datos).
+\end{document}

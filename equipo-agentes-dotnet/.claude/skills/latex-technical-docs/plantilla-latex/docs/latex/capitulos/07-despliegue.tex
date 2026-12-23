@@ -1,0 +1,15 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+\chapter{Despliegue}
+% arc42 §7. Cómo se compila, empaqueta e instala; requisitos de la máquina destino.
+
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule \textbf{Aspecto} & \textbf{Detalle} \\ \midrule
+Requisitos & Windows 10/11 x64, runtime .NET 8 Desktop (o publicación autocontenida). \\
+Publicación & \codigo{dotnet publish src/MiApp.Wpf -c Release -r win-x64} \\
+Instalador & \pendiente{MSIX, ClickOnce, Inno Setup...} \\
+Configuración & \codigo{appsettings.json} sin secretos; secretos en variables de entorno o DPAPI. \\
+\bottomrule
+\end{tabularx}
+
+\end{document}

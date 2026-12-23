@@ -1,0 +1,26 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+\chapter{Guía de desarrollo}
+% Cómo preparar el entorno, compilar, probar y contribuir.
+
+\section{Requisitos}
+.NET 8 SDK, Visual Studio 2022 o Rider, y TeX Live o MiKTeX para esta documentación.
+
+\section{Compilar y probar}
+\begin{lstlisting}[language={},numbers=none]
+dotnet restore
+dotnet build -c Release
+dotnet test
+\end{lstlisting}
+
+\section{Compilar esta documentación}
+\begin{lstlisting}[language={},numbers=none]
+cd docs/latex
+latexmk -pdf main.tex                       # documento completo
+latexmk -pdf modificaciones/0001-*.tex      # solo una modificación
+\end{lstlisting}
+
+\section{Convenciones}
+Ver capítulo de conceptos transversales y el agente \codigo{csharp-wpf-developer}.
+
+\end{document}

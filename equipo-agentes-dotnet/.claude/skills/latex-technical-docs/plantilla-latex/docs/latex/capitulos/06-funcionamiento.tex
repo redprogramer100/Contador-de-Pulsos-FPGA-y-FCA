@@ -1,0 +1,33 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+\chapter{Funcionamiento}
+\label{cap:funcionamiento}
+% arc42 §6 (vista de ejecución). Cómo colaboran las piezas en los escenarios importantes:
+% arranque, cada caso de uso principal y el manejo de errores. Un escenario = una sección.
+
+\section{Arranque de la aplicación}
+\begin{enumerate}
+  \item \codigo{App.OnStartup} construye el \codigo{IHost} y registra servicios, ViewModels y ventanas.
+  \item Se resuelve \codigo{MainWindow} desde el contenedor y se asigna su \codigo{DataContext}.
+  \item \pendiente{pasos propios del proyecto}
+\end{enumerate}
+
+\section{Escenario: \pendiente{nombre del caso de uso}}
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+  \foreach \n/\x/\t in {v/0/Vista, vm/3.4/ViewModel, s/6.8/Servicio, r/10.2/Repositorio}
+    { \node[seqactor] (\n) at (\x,0) {\t}; \draw[seqvida] (\n.south) -- ++(0,-4.2); }
+  \draw[seqmsg] (0,-1)   -- node[c4etq,above]{Comando \codigo{Load}} (3.4,-1);
+  \draw[seqmsg] (3.4,-1.8) -- node[c4etq,above]{\codigo{GetAllAsync()}} (6.8,-1.8);
+  \draw[seqmsg] (6.8,-2.6) -- node[c4etq,above]{consulta} (10.2,-2.6);
+  \draw[seqret] (10.2,-3.2) -- node[c4etq,above]{entidades} (6.8,-3.2);
+  \draw[seqret] (6.8,-3.8)  -- node[c4etq,above]{DTOs} (3.4,-3.8);
+\end{tikzpicture}
+\caption{Secuencia del escenario.}
+\end{figure}
+\leyendac{Flecha continua: llamada. Flecha discontinua: respuesta.}
+
+\section{Manejo de errores}
+\pendiente{qué excepciones se capturan, dónde se registran y qué ve el usuario}
+
+\end{document}

@@ -1,0 +1,102 @@
+{
+  "Settings": {
+    "Method": "MassVolume",
+    "ReferenceKFactor": 1000.5,
+    "UnderTestKFactor": 100.25,
+    "GateSeconds": 120,
+    "RowCount": 5
+  },
+  "Rows": [
+    {
+      "Number": 1,
+      "Status": "Completed",
+      "ReferencePulses": 301234,
+      "UnderTestPulses": 30215,
+      "GateSeconds": 120.0031,
+      "ReferenceFrequencyHz": 2510.283,
+      "UnderTestFrequencyHz": 251.79,
+      "Computed": {
+        "ReferenceQuantity": 301.0834582708646,
+        "UnderTestVolumeLiters": 301.3965087281795,
+        "ReferenceFlowPerMinute": 150.53784024122606,
+        "UnderTestFlowLitersPerMinute": 150.6943614264196,
+        "ReferenceFrequencyByCountHz": 2510.2184860224443,
+        "UnderTestFrequencyByCountHz": 251.78516221664273
+      },
+      "ReferenceTemperatureCelsius": 18.4,
+      "UnderTestTemperatureCelsius": 18.6,
+      "ReferencePressureKilopascal": 152.3,
+      "UnderTestPressureKilopascal": 148.9,
+      "Note": null
+    },
+    {
+      "Number": 2,
+      "Status": "Completed",
+      "ReferencePulses": 301198,
+      "UnderTestPulses": 30207,
+      "GateSeconds": 119.9987,
+      "ReferenceFrequencyHz": 2509.9,
+      "UnderTestFrequencyHz": 251.7,
+      "Computed": {
+        "ReferenceQuantity": 301.04747626186906,
+        "UnderTestVolumeLiters": 301.3167082294264,
+        "ReferenceFlowPerMinute": 150.52536882243012,
+        "UnderTestFlowLitersPerMinute": 150.65998626456442,
+        "ReferenceFrequencyByCountHz": 2510.010525114022,
+        "UnderTestFrequencyByCountHz": 251.7277270503764
+      },
+      "ReferenceTemperatureCelsius": 18.5,
+      "UnderTestTemperatureCelsius": 18.7,
+      "ReferencePressureKilopascal": 151.8,
+      "UnderTestPressureKilopascal": null,
+      "Note": null
+    },
+    {
+      "Number": 3,
+      "Status": "Invalid",
+      "ReferencePulses": 0,
+      "UnderTestPulses": 0,
+      "GateSeconds": 0,
+      "ReferenceFrequencyHz": null,
+      "UnderTestFrequencyHz": null,
+      "Computed": null,
+      "ReferenceTemperatureCelsius": null,
+      "UnderTestTemperatureCelsius": null,
+      "ReferencePressureKilopascal": null,
+      "UnderTestPressureKilopascal": null,
+      "Note": "Falla de comunicaci\u00F3n: Falla de comunicaci\u00F3n VISA (simulada): cable desconectado."
+    },
+    {
+      "Number": 4,
+      "Status": "Pending",
+      "ReferencePulses": 0,
+      "UnderTestPulses": 0,
+      "GateSeconds": 0,
+      "ReferenceFrequencyHz": null,
+      "UnderTestFrequencyHz": null,
+      "Computed": null,
+      "ReferenceTemperatureCelsius": null,
+      "UnderTestTemperatureCelsius": null,
+      "ReferencePressureKilopascal": null,
+      "UnderTestPressureKilopascal": null,
+      "Note": null
+    },
+    {
+      "Number": 5,
+      "Status": "Pending",
+      "ReferencePulses": 0,
+      "UnderTestPulses": 0,
+      "GateSeconds": 0,
+      "ReferenceFrequencyHz": null,
+      "UnderTestFrequencyHz": null,
+      "Computed": null,
+      "ReferenceTemperatureCelsius": null,
+      "UnderTestTemperatureCelsius": null,
+      "ReferencePressureKilopascal": null,
+      "UnderTestPressureKilopascal": null,
+      "Note": null
+    }
+  ],
+  "IsFinished": false,
+  "ReferenceDensity": 998.23
+}

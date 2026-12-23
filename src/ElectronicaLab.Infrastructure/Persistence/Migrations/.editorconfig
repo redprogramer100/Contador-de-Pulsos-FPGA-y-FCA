@@ -1,0 +1,5 @@
+# Código generado por dotnet-ef: se excluye de las reglas de estilo y documentación XML.
+[*.cs]
+generated_code = true
+dotnet_diagnostic.CS1591.severity = none
+dotnet_diagnostic.IDE0161.severity = none

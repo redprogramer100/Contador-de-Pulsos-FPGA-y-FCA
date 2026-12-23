@@ -1,0 +1,65 @@
+% =====================================================================
+%  main.tex — Documento maestro de la documentación técnica.
+%  Compilar:  latexmk -pdf main.tex        (o: pdflatex main.tex x2)
+%  Cada capítulo y cada modificación también compila sola (paquete subfiles):
+%    latexmk -pdf modificaciones/0001-2026-11-06-estructura-inicial.tex
+%  Estructura basada en arc42 (https://arc42.org, CC BY-SA 4.0), diagramas C4
+%  (https://c4model.com) y Keep a Changelog (https://keepachangelog.com).
+% =====================================================================
+\documentclass[11pt,a4paper,oneside]{report}
+\input{metadatos}
+\usepackage{documentacion}
+\usepackage{subfiles}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering\vspace*{3cm}
+  {\Huge\bfseries\color{docAzul} \DocProyecto\par}
+  \vspace{0.6cm}
+  {\Large Documentación técnica\par}
+  \vspace{1.5cm}
+  {\large Versión \DocVersion\par}
+  \vspace{0.3cm}
+  {\large \DocFecha\par}
+  \vfill
+  {\large \DocAutor\par}
+\end{titlepage}
+
+\tableofcontents
+
+% ---------- Parte I. Visión general ----------
+\part{Visión general}
+\subfile{capitulos/01-introduccion}
+\subfile{capitulos/02-restricciones}
+\subfile{capitulos/03-contexto}
+
+% ---------- Parte II. Arquitectura ----------
+\part{Arquitectura}
+\subfile{capitulos/04-estrategia}
+\subfile{capitulos/05-estructura}
+\subfile{capitulos/06-funcionamiento}
+\subfile{capitulos/07-despliegue}
+\subfile{capitulos/08-conceptos}
+\subfile{capitulos/09-decisiones}
+\subfile{capitulos/10-calidad}
+\subfile{capitulos/11-riesgos}
+
+% ---------- Parte III. Código ----------
+\part{Referencia del código}
+\subfile{capitulos/12-referencia-codigo}
+
+% ---------- Parte IV. Guías ----------
+\part{Guías}
+\subfile{capitulos/13-guia-usuario}
+\subfile{capitulos/14-guia-desarrollo}
+
+% ---------- Parte V. Registro de modificaciones ----------
+\part{Registro de modificaciones}
+\subfile{modificaciones/indice}
+
+\appendix
+\renewcommand{\thesection}{\thechapter.\arabic{section}}
+\subfile{capitulos/15-glosario}
+
+\end{document}

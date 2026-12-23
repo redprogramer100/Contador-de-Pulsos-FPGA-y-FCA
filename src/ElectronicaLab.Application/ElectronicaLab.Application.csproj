@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Casos de uso e interfaces (puertos). Solo abstracciones de Microsoft.Extensions.
+       PROHIBIDO referenciar EF Core, WPF, MailKit, VISA o puertos serie aquí. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>ElectronicaLab.Application</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ElectronicaLab.Domain\ElectronicaLab.Domain.csproj" />
+    <!-- Motor de cálculo de calibración (copia de FlujoCal, ADR 0009): net8.0 puro, sin dependencias. -->
+    <ProjectReference Include="..\ElectronicaLab.Calibration\ElectronicaLab.Calibration.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Security\Resources\common-passwords.txt" LogicalName="ElectronicaLab.Application.Security.Resources.common-passwords.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ElectronicaLab.Tests" />
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+</Project>

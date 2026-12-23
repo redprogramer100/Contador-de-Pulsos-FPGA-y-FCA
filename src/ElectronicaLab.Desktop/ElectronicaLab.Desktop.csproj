@@ -1,0 +1,34 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Presentación WPF + composition root (App.xaml.cs). Única capa que conoce Infrastructure, y solo para registrar la DI. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Sin ScottPlot/SkiaSharp (gráfica retirada) ya no hace falta el TFM net8.0-windows10.0.19041.0 del ADR 0004. -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>ElectronicaLab.Desktop</RootNamespace>
+    <AssemblyName>ElectronicaLab</AssemblyName>
+    <AssemblyTitle>Electrónica Lab</AssemblyTitle>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ElectronicaLab.Application\ElectronicaLab.Application.csproj" />
+    <ProjectReference Include="..\ElectronicaLab.Infrastructure\ElectronicaLab.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Serilog.Extensions.Hosting" />
+    <PackageReference Include="Serilog.Settings.Configuration" />
+    <PackageReference Include="Serilog.Sinks.File" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+    <!-- Foto del banco de flujo (fondo del login y de la carga, bajo un degradado oscuro). -->
+    <Resource Include="Assets\flujoliquido.jpg" />
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ElectronicaLab.Tests" />
+  </ItemGroup>
+</Project>

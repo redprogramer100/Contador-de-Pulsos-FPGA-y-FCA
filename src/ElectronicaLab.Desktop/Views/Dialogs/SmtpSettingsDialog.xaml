@@ -1,0 +1,93 @@
+<Window x:Class="ElectronicaLab.Desktop.Views.Dialogs.SmtpSettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:ElectronicaLab.Desktop.ViewModels"
+        xmlns:behaviors="clr-namespace:ElectronicaLab.Desktop.Behaviors"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:SmtpSettingsViewModel, IsDesignTimeCreatable=False}"
+        Title="Electrónica Lab" Icon="/Assets/app.ico"
+        Style="{StaticResource Style.Window.Dialog}"
+        Width="580" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterScreen"
+        behaviors:ViewEvents.LoadedCommand="{Binding LoadCommand}">
+    <!-- Configuración SMTP (diseñador). La contraseña de aplicación se cifra con DPAPI; vacía = conservar la guardada. -->
+    <StackPanel Margin="32,4,32,26">
+        <DockPanel>
+            <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource Brush.InfoSoft}" VerticalAlignment="Top">
+                <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Email}" Fill="{StaticResource Brush.PrimaryBright}" Width="22" Height="22" />
+            </Border>
+            <StackPanel Margin="16,0,0,0">
+                <TextBlock Text="Correo de la aplicación (SMTP)" Style="{StaticResource Style.Text.Title}" FontSize="22" />
+                <TextBlock Style="{StaticResource Style.Text.Lead}" Margin="0,4,0,0"
+                           Text="Se usa para enviar los códigos de restablecimiento y los avisos de seguridad." />
+            </StackPanel>
+        </DockPanel>
+
+        <ContentControl Content="{Binding InfoMessage}" Style="{StaticResource Style.Callout}" Margin="0,18,0,0" AutomationProperties.LiveSetting="Polite" />
+
+        <!-- Servidor -->
+        <TextBlock Text="SERVIDOR" Style="{StaticResource Style.Text.Overline}" Margin="0,20,0,0" Foreground="{StaticResource Brush.TextSubtle}" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="130" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <Label Content="_Servidor" Target="{Binding ElementName=HostBox}" Margin="0,8,0,0" />
+                <TextBox x:Name="HostBox" Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Servidor SMTP" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <Label Content="_Puerto" Target="{Binding ElementName=PortBox}" Margin="0,8,0,0" />
+                <TextBox x:Name="PortBox" Text="{Binding Port, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Puerto" />
+            </StackPanel>
+        </Grid>
+        <TextBlock Text="587 = STARTTLS (recomendado) · 465 = TLS directo" Style="{StaticResource Style.Text.Caption}" Margin="0,6,0,0" />
+        <CheckBox Content="Usar TLS directo (puerto 465)" IsChecked="{Binding UseImplicitTls}" Margin="0,12,0,0" />
+
+        <!-- Cuenta -->
+        <TextBlock Text="CUENTA" Style="{StaticResource Style.Text.Overline}" Margin="0,22,0,0" Foreground="{StaticResource Brush.TextSubtle}" />
+        <Label Content="_Usuario de la cuenta" Target="{Binding ElementName=SmtpUserBox}" Margin="0,8,0,0" />
+        <TextBox x:Name="SmtpUserBox" Text="{Binding SmtpUserName, UpdateSourceTrigger=PropertyChanged}"
+                 behaviors:FieldAssist.Icon="{StaticResource Icon.Account}" AutomationProperties.Name="Usuario de la cuenta" />
+        <Label Content="Contraseña de _aplicación" Target="{Binding ElementName=AppPasswordBox}" />
+        <PasswordBox x:Name="AppPasswordBox" AutomationProperties.Name="Contraseña de aplicación" />
+        <TextBlock Text="Se guarda cifrada en este equipo. Déjala vacía para conservar la actual." Style="{StaticResource Style.Text.Caption}" Margin="0,6,0,0" />
+
+        <!-- Remitente -->
+        <TextBlock Text="REMITENTE" Style="{StaticResource Style.Text.Overline}" Margin="0,22,0,0" Foreground="{StaticResource Brush.TextSubtle}" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <Label Content="Correo del _remitente" Target="{Binding ElementName=FromAddressBox}" Margin="0,8,0,0" />
+                <TextBox x:Name="FromAddressBox" Text="{Binding FromAddress, UpdateSourceTrigger=PropertyChanged}"
+                         behaviors:FieldAssist.Icon="{StaticResource Icon.Email}" AutomationProperties.Name="Correo del remitente" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <Label Content="_Nombre del remitente" Target="{Binding ElementName=FromNameBox}" Margin="0,8,0,0" />
+                <TextBox x:Name="FromNameBox" Text="{Binding FromName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Nombre del remitente" />
+            </StackPanel>
+        </Grid>
+
+        <ItemsControl ItemsSource="{Binding ErrorMessages}" Style="{StaticResource Style.ErrorList}" />
+        <ProgressBar IsIndeterminate="True" Height="3" Margin="0,12,0,0" Background="Transparent"
+                     Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+        <Border Height="1" Background="{StaticResource Brush.Border}" Margin="0,22,0,16" />
+        <DockPanel>
+            <Button DockPanel.Dock="Left" Content="Enviar correo de prueba" Style="{StaticResource Style.Button.Ghost}" Command="{Binding SendTestEmailCommand}"
+                    behaviors:FieldAssist.Icon="{StaticResource Icon.Send}" ToolTip="Envía un correo de prueba a la cuenta de tu usuario" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cerrar" IsCancel="True" Style="{StaticResource Style.Button.Secondary}" Command="{Binding CloseCommand}" MinWidth="100" />
+                <Button Content="Guardar" IsDefault="True" Style="{StaticResource Style.Button.Primary}" Command="{Binding SaveCommand}" MinWidth="110" Margin="10,0,0,0"
+                        behaviors:FieldAssist.Icon="{StaticResource Icon.Save}"
+                        CommandParameter="{Binding ElementName=AppPasswordBox, Converter={StaticResource SecretInputsConverter}}" />
+            </StackPanel>
+        </DockPanel>
+    </StackPanel>
+</Window>

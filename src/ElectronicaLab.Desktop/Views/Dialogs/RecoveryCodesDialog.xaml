@@ -1,0 +1,73 @@
+<Window x:Class="ElectronicaLab.Desktop.Views.Dialogs.RecoveryCodesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:ElectronicaLab.Desktop.ViewModels"
+        xmlns:behaviors="clr-namespace:ElectronicaLab.Desktop.Behaviors"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:RecoveryCodesViewModel, IsDesignTimeCreatable=False}"
+        Title="Electrónica Lab" Icon="/Assets/app.ico"
+        Style="{StaticResource Style.Window.Dialog}"
+        Width="580" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterScreen">
+    <!-- Códigos de recuperación (diseñador). Se muestran UNA sola vez. -->
+    <StackPanel Margin="32,4,32,26">
+        <DockPanel>
+            <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource Brush.AccentSoft}" VerticalAlignment="Top">
+                <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Shield}" Fill="{StaticResource Brush.Accent}" Width="22" Height="22" />
+            </Border>
+            <StackPanel Margin="16,0,0,0">
+                <TextBlock Text="Guarda tus códigos de recuperación" Style="{StaticResource Style.Text.Title}" FontSize="22" />
+                <TextBlock Style="{StaticResource Style.Text.Lead}" Margin="0,4,0,0"
+                           Text="Si olvidas tu contraseña y no hay correo disponible, cada código te permite crear una nueva. Cada uno sirve una sola vez." />
+            </StackPanel>
+        </DockPanel>
+
+        <ContentControl Style="{StaticResource Style.Callout.Warning}" Margin="0,18,0,0"
+                        Content="Se muestran solo ahora. Cópialos, guárdalos en un archivo o imprímelos antes de cerrar." />
+
+        <!-- Cuadrícula de códigos (monoespaciada, numerada) -->
+        <Border Margin="0,16,0,0" Padding="10" CornerRadius="12" Background="{StaticResource Brush.Input}"
+                BorderBrush="{StaticResource Brush.Border}" BorderThickness="1">
+            <ItemsControl ItemsSource="{Binding Codes}" AlternationCount="64" Focusable="False" AutomationProperties.Name="Códigos de recuperación">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="2" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Margin="4" Padding="12,9" CornerRadius="8" Background="{StaticResource Brush.SurfaceAlt}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource OrdinalConverter}}"
+                                           FontFamily="{StaticResource Font.Mono}" FontSize="12" Foreground="{StaticResource Brush.TextSubtle}"
+                                           VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <TextBlock Text="{Binding}" FontFamily="{StaticResource Font.Mono}" FontSize="16.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource Brush.Text}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+
+        <UniformGrid Columns="3" Margin="-5,14,-5,0">
+            <Button Content="Copiar" Style="{StaticResource Style.Button.Secondary}" Command="{Binding CopyCommand}" Margin="5,0"
+                    behaviors:FieldAssist.Icon="{StaticResource Icon.Copy}" ToolTip="Copiar los códigos al portapapeles" />
+            <Button Content="Guardar…" Style="{StaticResource Style.Button.Secondary}" Command="{Binding SaveToFileCommand}" Margin="5,0"
+                    behaviors:FieldAssist.Icon="{StaticResource Icon.Save}" ToolTip="Guardar los códigos en un archivo de texto" />
+            <Button Content="Imprimir…" Style="{StaticResource Style.Button.Secondary}" Command="{Binding PrintCommand}" Margin="5,0"
+                    behaviors:FieldAssist.Icon="{StaticResource Icon.Printer}" ToolTip="Imprimir los códigos" />
+        </UniformGrid>
+
+        <ContentControl Content="{Binding InfoMessage}" Style="{StaticResource Style.Callout.Success}" Margin="0,14,0,0"
+                        AutomationProperties.LiveSetting="Polite" />
+
+        <Border Height="1" Background="{StaticResource Brush.Border}" Margin="0,20,0,14" />
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Cerrar" Style="{StaticResource Style.Button.Primary}" Command="{Binding CloseCommand}" MinWidth="120"
+                    behaviors:FieldAssist.Icon="{StaticResource Icon.Check}" />
+            <CheckBox Content="He guardado mis códigos en un lugar seguro" IsChecked="{Binding HasConfirmedSaved}" Margin="0" VerticalAlignment="Center" />
+        </DockPanel>
+    </StackPanel>
+</Window>

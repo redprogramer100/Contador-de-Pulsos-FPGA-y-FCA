@@ -1,0 +1,16 @@
+# Compilación
+bin/
+obj/
+publicado/
+TestResults/
+*.user
+*.suo
+.vs/
+.vscode/
+
+# Manuales de Tektronix (copyright del fabricante; el repositorio es público)
+manualFCA/
+
+# Temporales
+*.tmp
+*.log

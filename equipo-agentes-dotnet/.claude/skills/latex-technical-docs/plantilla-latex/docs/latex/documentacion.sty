@@ -1,0 +1,191 @@
+% =====================================================================
+%  documentacion.sty — Estilo común de la documentación técnica
+%  Lo usan main.tex, cada capítulo y cada modificación (vía subfiles).
+%  Requiere: pdfLaTeX o LuaLaTeX + paquetes de TeX Live "latex-extra".
+% =====================================================================
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{documentacion}[2026/11/06 Estilo de documentacion tecnica CSharp/WPF]
+
+% ---------- Idioma, codificación y tipografía ----------
+\RequirePackage{iftex}
+\ifPDFTeX
+  \RequirePackage[T1]{fontenc}
+  \RequirePackage[utf8]{inputenc}
+\fi
+\RequirePackage[spanish,es-noquoting,es-nodecimaldot,es-tabla]{babel}
+\RequirePackage{lmodern}
+\RequirePackage{microtype}
+\RequirePackage{csquotes}
+
+% ---------- Página ----------
+\RequirePackage[a4paper,margin=2.5cm,headheight=14pt]{geometry}
+\RequirePackage{fancyhdr}
+\RequirePackage{lastpage}
+\RequirePackage{xcolor}
+\RequirePackage{graphicx}
+\RequirePackage{float}
+\RequirePackage{booktabs}
+\RequirePackage{longtable}
+\RequirePackage{tabularx}
+\RequirePackage{array}
+\RequirePackage{enumitem}
+\RequirePackage{xparse}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc}
+\RequirePackage{listings}
+\RequirePackage{hyperref}
+\RequirePackage{bookmark}
+
+\definecolor{docAzul}{HTML}{1F4E79}
+\definecolor{docGris}{HTML}{5F6B7A}
+\definecolor{docFondo}{HTML}{F5F7FA}
+\definecolor{docVerde}{HTML}{2E7D32}
+\definecolor{docNaranja}{HTML}{E65100}
+\definecolor{docRojo}{HTML}{C62828}
+\definecolor{docMorado}{HTML}{6A1B9A}
+
+\hypersetup{colorlinks=true,linkcolor=docAzul,urlcolor=docAzul,citecolor=docAzul,
+  pdfauthor={\DocAutor},pdftitle={\DocProyecto{} -- Documentación técnica}}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+% ---------- Metadatos del proyecto (los define metadatos.tex) ----------
+\providecommand{\DocProyecto}{Proyecto}
+\providecommand{\DocVersion}{0.0.0}
+\providecommand{\DocAutor}{Equipo}
+\providecommand{\DocFecha}{\today}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{docGris}\DocProyecto}
+\fancyhead[R]{\small\color{docGris}Versión \DocVersion}
+\fancyfoot[C]{\small\color{docGris}Página \thepage\ de \pageref*{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ---------- Código en línea ----------
+% \codigo{_camelCase} imprime identificadores con _ # & % < > sin escaparlos.
+\newcommand{\codigo}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\ruta}[1]{\texttt{\color{docGris}\detokenize{#1}}}
+
+% ---------- Listados de código ----------
+\lstdefinelanguage{CSharpModerno}[Sharp]{C}{
+  morekeywords={var,async,await,record,init,required,nameof,partial,get,set,
+    value,when,with,yield,dynamic,file,global,not,and,or,is,sealed,readonly,
+    ref,out,in,params,where,select,from,orderby,let,join,into,group,by},
+}
+\lstdefinelanguage{XAML}{
+  morekeywords={x:Class,x:Name,x:Key,x:Type,xmlns,Binding,StaticResource,
+    DynamicResource,RelativeSource,TemplateBinding},
+  sensitive=true, morecomment=[s]{<!--}{-->}, morestring=[b]",
+}
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{docAzul}\bfseries,
+  commentstyle=\color{docVerde}\itshape,
+  stringstyle=\color{docNaranja},
+  numberstyle=\tiny\color{docGris},
+  numbers=left, numbersep=6pt,
+  backgroundcolor=\color{docFondo},
+  frame=single, rulecolor=\color{docGris!40},
+  breaklines=true, breakatwhitespace=true, columns=fullflexible,
+  keepspaces=true, showstringspaces=false, tabsize=4,
+  captionpos=b,
+  extendedchars=true,
+  % listings no entiende UTF-8 multibyte: se mapean los caracteres del español.
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+           {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+           {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {ü}{{\"u}}1 {Ü}{{\"U}}1
+           {¿}{{?`}}1 {¡}{{!`}}1 {€}{{EUR}}3 {°}{{$^\circ$}}1 {→}{{$\rightarrow$}}1
+           {├}{{|-}}1 {└}{{`-}}1 {│}{{|}}1 {─}{{-}}1 {✔}{{OK}}2 {✘}{{X}}1,
+}
+\renewcommand{\lstlistingname}{Listado}
+\renewcommand{\lstlistlistingname}{Índice de listados}
+
+% ---------- Cajas ----------
+\newtcolorbox{nota}[1][Nota]{colback=docAzul!5,colframe=docAzul,fonttitle=\bfseries,title=#1,breakable}
+\newtcolorbox{advertencia}[1][Advertencia]{colback=docNaranja!5,colframe=docNaranja,fonttitle=\bfseries,title=#1,breakable}
+\newtcolorbox{seguridad}[1][Seguridad]{colback=docRojo!5,colframe=docRojo,fonttitle=\bfseries,title=#1,breakable}
+
+% ---------- Tipos de cambio (Keep a Changelog) ----------
+\newcommand{\etiqueta}[2]{\tcbox[on line,colback=#1,colframe=#1,coltext=white,
+  boxsep=1pt,left=3pt,right=3pt,top=1pt,bottom=1pt,arc=2pt]{\sffamily\scriptsize\bfseries #2}}
+\newcommand{\Agregado}{\etiqueta{docVerde}{AGREGADO}}
+\newcommand{\Cambiado}{\etiqueta{docAzul}{CAMBIADO}}
+\newcommand{\Obsoleto}{\etiqueta{docGris}{OBSOLETO}}
+\newcommand{\Eliminado}{\etiqueta{docMorado}{ELIMINADO}}
+\newcommand{\Corregido}{\etiqueta{docNaranja}{CORREGIDO}}
+\newcommand{\Seguridad}{\etiqueta{docRojo}{SEGURIDAD}}
+
+% ---------- Encabezado de una modificación ----------
+% \modificacion{0001}{Título corto}: capítulo sin número de capítulo, numerado por su ID.
+% Un \label justo después devuelve el ID (p. ej. \ref{mod:0001} -> 0001).
+\makeatletter
+\newcommand{\modificacion}[2]{%
+  \clearpage\phantomsection
+  \chapter*{Modificación #1: #2}%
+  \addcontentsline{toc}{chapter}{Modificación #1: #2}%
+  \markboth{Modificación #1}{Modificación #1}%
+  \setcounter{section}{0}%
+  \renewcommand{\thesection}{\arabic{section}}%
+  \def\@currentlabel{#1}}
+\makeatother
+
+% ---------- Ficha de una modificación ----------
+% \fichamodificacion{id}{versión}{fecha}{autor}{tipo(s)}{tarea/issue}{rama/commit}
+\newcommand{\fichamodificacion}[7]{%
+  \begin{tcolorbox}[colback=docFondo,colframe=docAzul,title={Modificación #1 \hfill Versión #2},fonttitle=\bfseries]
+  \begin{tabularx}{\linewidth}{@{}>{\bfseries}l X@{}}
+    Fecha & #3 \\
+    Autor & #4 \\
+    Tipo & #5 \\
+    Tarea / issue & #6 \\
+    Rama / commit & \texttt{#7} \\
+  \end{tabularx}
+  \end{tcolorbox}}
+
+% Tabla de archivos afectados:
+% \begin{archivos} \archivo{A}{src/...}{qué cambió} \end{archivos}
+% Estados: A = agregado, M = modificado, E = eliminado, R = renombrado.
+\newenvironment{archivos}
+  {\begin{longtable}{@{}c >{\raggedright\arraybackslash}p{0.42\linewidth} >{\raggedright\arraybackslash}p{0.45\linewidth}@{}}
+   \toprule \textbf{Est.} & \textbf{Archivo} & \textbf{Cambio} \\ \midrule \endhead}
+  {\bottomrule\end{longtable}}
+\newcommand{\archivo}[3]{\textbf{#1} & \ruta{#2} & #3 \\}
+
+% Tabla de miembros de una clase (referencia de código):
+% \begin{miembros} \miembro{Método}{CalculateTotal()}{decimal}{Descripción} \end{miembros}
+\newenvironment{miembros}
+  {\begin{longtable}{@{}l >{\raggedright\arraybackslash}p{0.27\linewidth} >{\raggedright\arraybackslash}p{0.21\linewidth} >{\raggedright\arraybackslash}p{0.30\linewidth}@{}}
+   \toprule \textbf{Tipo} & \textbf{Miembro} & \textbf{Devuelve} & \textbf{Descripción} \\ \midrule \endhead}
+  {\bottomrule\end{longtable}}
+\newcommand{\miembro}[4]{#1 & \codigo{#2} & \codigo{#3} & #4 \\}
+
+% ---------- Estilos TikZ para diagramas C4 y de secuencia ----------
+\tikzset{
+  c4base/.style={rectangle,rounded corners=3pt,draw=white,very thick,text=white,
+    align=center,font=\sffamily\footnotesize,minimum width=3.4cm,minimum height=1.5cm,inner sep=5pt},
+  c4persona/.style={c4base,fill=docAzul!90!black,rounded corners=10pt},
+  c4sistema/.style={c4base,fill=docAzul},
+  c4contenedor/.style={c4base,fill=docAzul!75},
+  c4componente/.style={c4base,fill=docAzul!55},
+  c4externo/.style={c4base,fill=docGris},
+  c4bd/.style={c4base,fill=docAzul!75,cylinder,shape border rotate=90,aspect=0.25},
+  c4limite/.style={draw=docGris,dashed,rounded corners=4pt,inner sep=12pt},
+  c4rel/.style={-{Stealth[length=2.5mm]},thick,docGris},
+  c4etq/.style={font=\sffamily\scriptsize,text=docGris,fill=white,inner sep=1pt,align=center},
+  % Diagrama de secuencia sencillo
+  seqactor/.style={draw=docAzul,fill=docAzul!10,thick,rounded corners=2pt,font=\sffamily\footnotesize,minimum width=2.6cm,minimum height=7mm},
+  seqvida/.style={docGris,dashed},
+  seqmsg/.style={-{Stealth[length=2mm]},thick,docAzul},
+  seqret/.style={-{Stealth[length=2mm]},docGris,dashed},
+}
+% \leyendac{texto}: leyenda explicativa bajo un diagrama (qué significa cada flecha/caja).
+\newcommand{\leyendac}[1]{\par\smallskip{\footnotesize\color{docGris}#1}}
+
+% \pendiente{texto}: marca visible de información que falta. Nunca inventes: usa esto.
+\newcommand{\pendiente}[1]{{\color{docNaranja}\textbf{[Pendiente:} #1\textbf{]}}}
+
+\endinput

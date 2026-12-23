@@ -1,0 +1,16 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+\chapter{Decisiones de arquitectura}
+\label{cap:decisiones}
+% arc42 §9 con ADRs (Michael Nygard). Cada decisión importante tiene su archivo en adr/
+% y se agrega aquí con \subfile. Las decisiones no se borran: se marcan como reemplazadas.
+
+\begin{tabularx}{\linewidth}{@{}l X l@{}}
+\toprule \textbf{ADR} & \textbf{Decisión} & \textbf{Estado} \\ \midrule
+0001 & Arquitectura por capas con MVVM & Aceptada \\
+\bottomrule
+\end{tabularx}
+
+\subfile{../adr/0001-arquitectura-capas-mvvm}
+
+\end{document}

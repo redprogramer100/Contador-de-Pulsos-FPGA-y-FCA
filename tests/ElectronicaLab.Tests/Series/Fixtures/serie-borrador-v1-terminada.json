@@ -1,0 +1,101 @@
+{
+  "Settings": {
+    "Method": "VolumeVolume",
+    "ReferenceKFactor": 100,
+    "UnderTestKFactor": 100,
+    "GateSeconds": 120,
+    "RowCount": 4
+  },
+  "Rows": [
+    {
+      "Number": 1,
+      "Status": "Completed",
+      "ReferencePulses": 30000,
+      "UnderTestPulses": 30090,
+      "GateSeconds": 120,
+      "ReferenceFrequencyHz": 250,
+      "UnderTestFrequencyHz": 250.75,
+      "Computed": {
+        "ReferenceQuantity": 300,
+        "UnderTestVolumeLiters": 300.9,
+        "ReferenceFlowPerMinute": 150,
+        "UnderTestFlowLitersPerMinute": 150.45,
+        "ReferenceFrequencyByCountHz": 250,
+        "UnderTestFrequencyByCountHz": 250.75
+      },
+      "ReferenceTemperatureCelsius": 20.5,
+      "UnderTestTemperatureCelsius": 20.6,
+      "ReferencePressureKilopascal": 250,
+      "UnderTestPressureKilopascal": 240,
+      "Note": null
+    },
+    {
+      "Number": 2,
+      "Status": "Completed",
+      "ReferencePulses": 30000,
+      "UnderTestPulses": 30090,
+      "GateSeconds": 120,
+      "ReferenceFrequencyHz": 250,
+      "UnderTestFrequencyHz": 250.75,
+      "Computed": {
+        "ReferenceQuantity": 300,
+        "UnderTestVolumeLiters": 300.9,
+        "ReferenceFlowPerMinute": 150,
+        "UnderTestFlowLitersPerMinute": 150.45,
+        "ReferenceFrequencyByCountHz": 250,
+        "UnderTestFrequencyByCountHz": 250.75
+      },
+      "ReferenceTemperatureCelsius": 20.5,
+      "UnderTestTemperatureCelsius": 20.6,
+      "ReferencePressureKilopascal": 250,
+      "UnderTestPressureKilopascal": 240,
+      "Note": null
+    },
+    {
+      "Number": 3,
+      "Status": "Completed",
+      "ReferencePulses": 30000,
+      "UnderTestPulses": 30090,
+      "GateSeconds": 120,
+      "ReferenceFrequencyHz": 250,
+      "UnderTestFrequencyHz": 250.75,
+      "Computed": {
+        "ReferenceQuantity": 300,
+        "UnderTestVolumeLiters": 300.9,
+        "ReferenceFlowPerMinute": 150,
+        "UnderTestFlowLitersPerMinute": 150.45,
+        "ReferenceFrequencyByCountHz": 250,
+        "UnderTestFrequencyByCountHz": 250.75
+      },
+      "ReferenceTemperatureCelsius": 20.5,
+      "UnderTestTemperatureCelsius": 20.6,
+      "ReferencePressureKilopascal": 250,
+      "UnderTestPressureKilopascal": 240,
+      "Note": null
+    },
+    {
+      "Number": 4,
+      "Status": "Completed",
+      "ReferencePulses": 30000,
+      "UnderTestPulses": 30090,
+      "GateSeconds": 120,
+      "ReferenceFrequencyHz": 250,
+      "UnderTestFrequencyHz": 250.75,
+      "Computed": {
+        "ReferenceQuantity": 300,
+        "UnderTestVolumeLiters": 300.9,
+        "ReferenceFlowPerMinute": 150,
+        "UnderTestFlowLitersPerMinute": 150.45,
+        "ReferenceFrequencyByCountHz": 250,
+        "UnderTestFrequencyByCountHz": 250.75
+      },
+      "ReferenceTemperatureCelsius": 20.5,
+      "UnderTestTemperatureCelsius": 20.6,
+      "ReferencePressureKilopascal": 250,
+      "UnderTestPressureKilopascal": 240,
+      "Note": null
+    }
+  ],
+  "IsFinished": true,
+  "ReferenceDensity": 998.2
+}

@@ -1,0 +1,10 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Núcleo: entidades, enums y value objects. SIN paquetes NuGet ni referencias a otros proyectos. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>ElectronicaLab.Domain</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ElectronicaLab.Tests" />
+  </ItemGroup>
+</Project>

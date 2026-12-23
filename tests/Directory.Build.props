@@ -1,0 +1,9 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <PropertyGroup>
+    <!-- Las pruebas no necesitan documentación XML (evita CS1591). -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Nombres de prueba con guiones bajos: Metodo_Escenario_Resultado -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+</Project>

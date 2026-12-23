@@ -1,0 +1,422 @@
+{
+  "Version": 1,
+  "Datos": {
+    "Empresa": "Industrias Lácteas del Altiplano",
+    "NumeroCotizacion": "COT-0058",
+    "NumeroCertificado": "LP-CC-FL-0058-2026",
+    "NumeroServicio": "0058",
+    "HojaRegistro": "LP-FL-0058-2026",
+    "FechaCalibracion": "2026-06-29T00:00:00",
+    "CalibradoPor": "Gustavo Cabrera",
+    "Observaciones": "Medidor con desviación apreciable, útil para ver las gráficas",
+    "EnCondicionesDeCalibrar": true
+  },
+  "Equipo": {
+    "Marca": "Siemens",
+    "Modelo": "SITRANS FM MAG 5100",
+    "NumeroSerie": "N1LT03442",
+    "CodigoInterno": "IBP-0058",
+    "AjusteCero": "",
+    "Frecuencia": "0 a 1000 Hz",
+    "CapacidadNominal": 0
+  },
+  "Configuracion": "MasaVolumen",
+  "Magnitud": "VolumenKFv",
+  "CodigoPatron": "FL PR 03",
+  "FactorKPatron": 50,
+  "FactorKIbp": 120,
+  "TemperaturaReferencia": 20,
+  "DensidadPatron": 998,
+  "Puntos": [
+    {
+      "Etiqueta": "Qn1",
+      "AmbienteInicial": {
+        "Temperatura": 18.6,
+        "Humedad": 51,
+        "Presion": 654.6
+      },
+      "AmbienteFinal": {
+        "Temperatura": 19.4,
+        "Humedad": 48.5,
+        "Presion": 653.7
+      },
+      "Repeticiones": [
+        {
+          "CaudalNominal": 200,
+          "PulsosPatron": 20337.8,
+          "TemperaturaPatron": 20.18,
+          "PresionPatronKpa": 185.14,
+          "PulsosIbp": 47996.4,
+          "TemperaturaIbp": 20.01,
+          "PresionIbpKpa": 158.5,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 200,
+          "PulsosPatron": 20358.4,
+          "TemperaturaPatron": 20.18,
+          "PresionPatronKpa": 185.01,
+          "PulsosIbp": 47996.4,
+          "TemperaturaIbp": 20,
+          "PresionIbpKpa": 158.14,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 200,
+          "PulsosPatron": 20360.5,
+          "TemperaturaPatron": 20.18,
+          "PresionPatronKpa": 184.7,
+          "PulsosIbp": 47996.4,
+          "TemperaturaIbp": 19.98,
+          "PresionIbpKpa": 158.43,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 200,
+          "PulsosPatron": 20299.9,
+          "TemperaturaPatron": 20.21,
+          "PresionPatronKpa": 185.31,
+          "PulsosIbp": 47996.4,
+          "TemperaturaIbp": 20.02,
+          "PresionIbpKpa": 158.44,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 200,
+          "PulsosPatron": 20371,
+          "TemperaturaPatron": 20.21,
+          "PresionPatronKpa": 184.51,
+          "PulsosIbp": 47996.4,
+          "TemperaturaIbp": 19.99,
+          "PresionIbpKpa": 158.33,
+          "TiempoSegundos": 120
+        }
+      ]
+    },
+    {
+      "Etiqueta": "Qn2",
+      "AmbienteInicial": {
+        "Temperatura": 18.6,
+        "Humedad": 51,
+        "Presion": 654.6
+      },
+      "AmbienteFinal": {
+        "Temperatura": 19.4,
+        "Humedad": 48.5,
+        "Presion": 653.7
+      },
+      "Repeticiones": [
+        {
+          "CaudalNominal": 400,
+          "PulsosPatron": 40477,
+          "TemperaturaPatron": 20.27,
+          "PresionPatronKpa": 176.17,
+          "PulsosIbp": 95994.2,
+          "TemperaturaIbp": 20.05,
+          "PresionIbpKpa": 149.64,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 400,
+          "PulsosPatron": 40326.7,
+          "TemperaturaPatron": 20.24,
+          "PresionPatronKpa": 176.27,
+          "PulsosIbp": 95994.2,
+          "TemperaturaIbp": 20.05,
+          "PresionIbpKpa": 149.56,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 400,
+          "PulsosPatron": 40466.1,
+          "TemperaturaPatron": 20.26,
+          "PresionPatronKpa": 176.31,
+          "PulsosIbp": 95994.2,
+          "TemperaturaIbp": 20.06,
+          "PresionIbpKpa": 150.23,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 400,
+          "PulsosPatron": 40410.7,
+          "TemperaturaPatron": 20.25,
+          "PresionPatronKpa": 176.05,
+          "PulsosIbp": 95994.2,
+          "TemperaturaIbp": 20.07,
+          "PresionIbpKpa": 149.88,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 400,
+          "PulsosPatron": 40429.8,
+          "TemperaturaPatron": 20.27,
+          "PresionPatronKpa": 176.6,
+          "PulsosIbp": 95994.2,
+          "TemperaturaIbp": 20.05,
+          "PresionIbpKpa": 149.73,
+          "TiempoSegundos": 120
+        }
+      ]
+    },
+    {
+      "Etiqueta": "Qn3",
+      "AmbienteInicial": {
+        "Temperatura": 18.6,
+        "Humedad": 51,
+        "Presion": 654.6
+      },
+      "AmbienteFinal": {
+        "Temperatura": 19.4,
+        "Humedad": 48.5,
+        "Presion": 653.7
+      },
+      "Repeticiones": [
+        {
+          "CaudalNominal": 800,
+          "PulsosPatron": 80380.7,
+          "TemperaturaPatron": 20.31,
+          "PresionPatronKpa": 167.42,
+          "PulsosIbp": 191991.1,
+          "TemperaturaIbp": 20.1,
+          "PresionIbpKpa": 142.09,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 800,
+          "PulsosPatron": 80275.8,
+          "TemperaturaPatron": 20.34,
+          "PresionPatronKpa": 166.71,
+          "PulsosIbp": 191991.1,
+          "TemperaturaIbp": 20.12,
+          "PresionIbpKpa": 141.59,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 800,
+          "PulsosPatron": 80349.4,
+          "TemperaturaPatron": 20.32,
+          "PresionPatronKpa": 167.55,
+          "PulsosIbp": 191991.1,
+          "TemperaturaIbp": 20.09,
+          "PresionIbpKpa": 142,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 800,
+          "PulsosPatron": 80281.6,
+          "TemperaturaPatron": 20.31,
+          "PresionPatronKpa": 167.36,
+          "PulsosIbp": 191991.1,
+          "TemperaturaIbp": 20.08,
+          "PresionIbpKpa": 141.58,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 800,
+          "PulsosPatron": 80235.6,
+          "TemperaturaPatron": 20.34,
+          "PresionPatronKpa": 166.48,
+          "PulsosIbp": 191991.1,
+          "TemperaturaIbp": 20.09,
+          "PresionIbpKpa": 141.88,
+          "TiempoSegundos": 120
+        }
+      ]
+    },
+    {
+      "Etiqueta": "Qn4",
+      "AmbienteInicial": {
+        "Temperatura": 18.6,
+        "Humedad": 51,
+        "Presion": 654.6
+      },
+      "AmbienteFinal": {
+        "Temperatura": 19.4,
+        "Humedad": 48.5,
+        "Presion": 653.7
+      },
+      "Repeticiones": [
+        {
+          "CaudalNominal": 1200,
+          "PulsosPatron": 119665.2,
+          "TemperaturaPatron": 20.37,
+          "PresionPatronKpa": 157.64,
+          "PulsosIbp": 287990.6,
+          "TemperaturaIbp": 20.17,
+          "PresionIbpKpa": 133.66,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 1200,
+          "PulsosPatron": 119490.4,
+          "TemperaturaPatron": 20.39,
+          "PresionPatronKpa": 157.57,
+          "PulsosIbp": 287990.6,
+          "TemperaturaIbp": 20.14,
+          "PresionIbpKpa": 133.82,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 1200,
+          "PulsosPatron": 119953,
+          "TemperaturaPatron": 20.37,
+          "PresionPatronKpa": 157.66,
+          "PulsosIbp": 287990.6,
+          "TemperaturaIbp": 20.16,
+          "PresionIbpKpa": 134.01,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 1200,
+          "PulsosPatron": 119937.4,
+          "TemperaturaPatron": 20.37,
+          "PresionPatronKpa": 158.35,
+          "PulsosIbp": 287990.6,
+          "TemperaturaIbp": 20.15,
+          "PresionIbpKpa": 134.49,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 1200,
+          "PulsosPatron": 119495.1,
+          "TemperaturaPatron": 20.37,
+          "PresionPatronKpa": 157.63,
+          "PulsosIbp": 287990.6,
+          "TemperaturaIbp": 20.15,
+          "PresionIbpKpa": 134.31,
+          "TiempoSegundos": 120
+        }
+      ]
+    },
+    {
+      "Etiqueta": "Qn5",
+      "AmbienteInicial": {
+        "Temperatura": 18.6,
+        "Humedad": 51,
+        "Presion": 654.6
+      },
+      "AmbienteFinal": {
+        "Temperatura": 19.4,
+        "Humedad": 48.5,
+        "Presion": 653.7
+      },
+      "Repeticiones": [
+        {
+          "CaudalNominal": 1600,
+          "PulsosPatron": 158323.8,
+          "TemperaturaPatron": 20.46,
+          "PresionPatronKpa": 149.56,
+          "PulsosIbp": 383992.9,
+          "TemperaturaIbp": 20.2,
+          "PresionIbpKpa": 126.28,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 1600,
+          "PulsosPatron": 158737.9,
+          "TemperaturaPatron": 20.43,
+          "PresionPatronKpa": 149.13,
+          "PulsosIbp": 383992.9,
+          "TemperaturaIbp": 20.19,
+          "PresionIbpKpa": 125.65,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 1600,
+          "PulsosPatron": 158229.3,
+          "TemperaturaPatron": 20.45,
+          "PresionPatronKpa": 148.74,
+          "PulsosIbp": 383992.9,
+          "TemperaturaIbp": 20.21,
+          "PresionIbpKpa": 126.45,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 1600,
+          "PulsosPatron": 158708.5,
+          "TemperaturaPatron": 20.43,
+          "PresionPatronKpa": 149.16,
+          "PulsosIbp": 383992.9,
+          "TemperaturaIbp": 20.18,
+          "PresionIbpKpa": 126.06,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 1600,
+          "PulsosPatron": 158310.2,
+          "TemperaturaPatron": 20.42,
+          "PresionPatronKpa": 149.52,
+          "PulsosIbp": 383992.9,
+          "TemperaturaIbp": 20.2,
+          "PresionIbpKpa": 125.66,
+          "TiempoSegundos": 120
+        }
+      ]
+    },
+    {
+      "Etiqueta": "Qn6",
+      "AmbienteInicial": {
+        "Temperatura": 18.6,
+        "Humedad": 51,
+        "Presion": 654.6
+      },
+      "AmbienteFinal": {
+        "Temperatura": 19.4,
+        "Humedad": 48.5,
+        "Presion": 653.7
+      },
+      "Repeticiones": [
+        {
+          "CaudalNominal": 2000,
+          "PulsosPatron": 196166.9,
+          "TemperaturaPatron": 20.49,
+          "PresionPatronKpa": 139.94,
+          "PulsosIbp": 479997.9,
+          "TemperaturaIbp": 20.24,
+          "PresionIbpKpa": 117.73,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 2000,
+          "PulsosPatron": 196125,
+          "TemperaturaPatron": 20.48,
+          "PresionPatronKpa": 140.38,
+          "PulsosIbp": 479997.9,
+          "TemperaturaIbp": 20.24,
+          "PresionIbpKpa": 118.29,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 2000,
+          "PulsosPatron": 196188.4,
+          "TemperaturaPatron": 20.52,
+          "PresionPatronKpa": 140.26,
+          "PulsosIbp": 479997.9,
+          "TemperaturaIbp": 20.25,
+          "PresionIbpKpa": 117.91,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 2000,
+          "PulsosPatron": 196803.3,
+          "TemperaturaPatron": 20.5,
+          "PresionPatronKpa": 139.5,
+          "PulsosIbp": 479997.9,
+          "TemperaturaIbp": 20.26,
+          "PresionIbpKpa": 117.77,
+          "TiempoSegundos": 120
+        },
+        {
+          "CaudalNominal": 2000,
+          "PulsosPatron": 196207,
+          "TemperaturaPatron": 20.48,
+          "PresionPatronKpa": 140.57,
+          "PulsosIbp": 479997.9,
+          "TemperaturaIbp": 20.26,
+          "PresionIbpKpa": 117.62,
+          "TiempoSegundos": 120
+        }
+      ]
+    }
+  ]
+}

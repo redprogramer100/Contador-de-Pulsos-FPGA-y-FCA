@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Adaptadores: EF Core SQLite, MailKit (SMTP), DPAPI, fuentes de medición (simulada; luego FCA3100 y FPGA). -->
+  <PropertyGroup>
+    <!-- net8.0-windows: DPAPI (ProtectedData) y, más adelante, VISA solo existen en Windows. -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RootNamespace>ElectronicaLab.Infrastructure</RootNamespace>
+    <!-- LibraryImport (P/Invoke a visa64.dll, ADR 0008) genera código con punteros. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ElectronicaLab.Application\ElectronicaLab.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+    <PackageReference Include="MailKit" />
+    <PackageReference Include="ClosedXML" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Plantillas HTML de correo del diseñador (QA-014). LogicalName fijo para no depender del nombre de carpeta. -->
+    <EmbeddedResource Include="Email\Templates\*.html" LogicalName="ElectronicaLab.Infrastructure.Email.Templates.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ElectronicaLab.Tests" />
+  </ItemGroup>
+</Project>

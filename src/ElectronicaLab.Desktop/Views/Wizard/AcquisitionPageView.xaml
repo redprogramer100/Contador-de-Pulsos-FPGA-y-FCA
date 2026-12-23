@@ -1,0 +1,451 @@
+<UserControl x:Class="ElectronicaLab.Desktop.Views.Wizard.AcquisitionPageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:wizard="clr-namespace:ElectronicaLab.Desktop.ViewModels.Wizard"
+             xmlns:behaviors="clr-namespace:ElectronicaLab.Desktop.Behaviors"
+             xmlns:converters="clr-namespace:ElectronicaLab.Desktop.Converters"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=wizard:AcquisitionPageViewModel, IsDesignTimeCreatable=False}"
+             d:DesignWidth="1100" d:DesignHeight="700">
+    <!--
+        Página 1: conexión y adquisición. Arriba, tarjetas compactas (contador, serie, mandos); después, la tira de puntos
+        de caudal (uno por caudal que ajusta el usuario en la línea) y, abajo, la tabla de N filas del punto seleccionado.
+        Medidos/calculados: solo lectura. Temperatura, presión y densidad: se escriben a mano (borde rojo si no es válido).
+        Vista funcional mínima: el contrato para el diseñador está en docs/plan/varios-caudales.md.
+    -->
+    <UserControl.Resources>
+        <behaviors:BindingProxy x:Key="PageProxy" Data="{Binding}" />
+        <converters:BooleanToBrushConverter x:Key="InvalidBorderConverter" TrueBrush="{StaticResource Brush.Danger}" FalseBrush="{StaticResource Brush.InputBorder}" />
+
+        <!-- Estado del FCA3100: punto de color + texto (el color nunca es la única señal). -->
+        <Style x:Key="InstrumentDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="9" />
+            <Setter Property="Height" Value="9" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="{StaticResource Brush.Danger}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Connection.State}" Value="Connected">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Warning}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Connection.State}" Value="Connecting">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Warning}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Connection.State}" Value="Armed">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Success}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Fila en curso: acento; fila inválida: peligro suave. -->
+        <Style x:Key="SeriesRowStyle" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                    <Setter Property="Background" Value="{StaticResource Brush.AccentSoft}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Invalid">
+                    <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="CardTitle" TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Overline}">
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <Style x:Key="FieldLabel" TargetType="Label" BasedOn="{StaticResource {x:Type Label}}">
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+
+        <Style x:Key="CompactBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="FontFamily" Value="{StaticResource Font.Numbers}" />
+            <Setter Property="IsEnabled" Value="{Binding CanEditSettings}" />
+        </Style>
+
+        <!-- T y N: números cortos, centrados y con poco relleno para que quepan en columnas estrechas -->
+        <Style x:Key="ShortNumberBox" TargetType="TextBox" BasedOn="{StaticResource CompactBox}">
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource Style.Button.Secondary}">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ===================== Zona de configuración ===================== -->
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="320" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Contador FCA3100 (reutiliza el ViewModel del panel «Conexión FCA3100») -->
+            <Border Grid.Column="0" Style="{StaticResource Style.Card}" Padding="16,14" Margin="0,0,8,0">
+                <StackPanel>
+                    <DockPanel>
+                        <Border DockPanel.Dock="Right" Style="{StaticResource Style.Chip}" Background="{StaticResource Brush.WarningSoft}" BorderBrush="{StaticResource Brush.WarningBorder}"
+                                Visibility="{Binding Connection.IsSimulated, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock Text="SIMULACIÓN" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.Warning}" />
+                        </Border>
+                        <TextBlock Text="CONTADOR FCA3100" Style="{StaticResource CardTitle}" />
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Style="{StaticResource InstrumentDot}" VerticalAlignment="Top" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding Connection.StateText}" Margin="8,0,0,0" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="250"
+                                   AutomationProperties.AutomationId="InstrumentState" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Style.Text.Caption}" Margin="17,2,0,0" TextTrimming="CharacterEllipsis"
+                               Text="{Binding Connection.ResourceName, TargetNullValue='Sin equipo elegido'}" ToolTip="{Binding Connection.ResourceName}" />
+                    <UniformGrid Columns="3" Margin="0,10,0,0">
+                        <Button Content="Buscar" Style="{StaticResource Style.Button.Secondary}" MinHeight="34" Padding="6,0" Margin="0,0,4,0"
+                                Command="{Binding Connection.SearchCommand}" AutomationProperties.AutomationId="SearchButton"
+                                ToolTip="Buscar contadores Tektronix conectados por USB" />
+                        <Button Content="Conectar" Style="{StaticResource Style.Button.Secondary}" MinHeight="34" Padding="6,0" Margin="2,0"
+                                Command="{Binding Connection.ConnectCommand}" AutomationProperties.AutomationId="ConnectButton" />
+                        <Button Content="Armar" Style="{StaticResource Style.Button.Secondary}" MinHeight="34" Padding="6,0" Margin="4,0,0,0"
+                                Command="{Binding Connection.ApplyAndArmCommand}" AutomationProperties.AutomationId="ArmButton"
+                                ToolTip="Aplicar la configuración de entradas y dejar el contador listo para contar" />
+                    </UniformGrid>
+                    <Button Content="Configuración detallada…" Style="{StaticResource Style.Button.Link}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                            Command="{Binding OpenInstrumentSettingsCommand}" behaviors:FieldAssist.Icon="{StaticResource Icon.Tune}"
+                            AutomationProperties.AutomationId="InstrumentSettingsButton" />
+                    <TextBlock Text="{Binding Connection.BusyText}" Style="{StaticResource Style.Text.Caption}" Margin="0,6,0,0"
+                               Visibility="{Binding Connection.BusyText, Converter={StaticResource NullToCollapsedConverter}}" />
+                    <TextBlock Text="{Binding Connection.ErrorMessage}" Style="{StaticResource Style.Text.Caption}" Foreground="{StaticResource Brush.Danger}"
+                               TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Assertive"
+                               Visibility="{Binding Connection.ErrorMessage, Converter={StaticResource NullToCollapsedConverter}}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Serie: método, KF, T y N -->
+            <Border Grid.Column="1" Style="{StaticResource Style.Card}" Padding="16,14" Margin="8,0">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="Común a todos los puntos · bloqueada" Style="{StaticResource Style.Text.Caption}"
+                                   ToolTip="Ya hay filas medidas. Para cambiar el método, los KF, T o N, borra las mediciones con «Restablecer todo»."
+                                   Visibility="{Binding CanEditSettings, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                        <TextBlock Text="SERIE" Style="{StaticResource CardTitle}" />
+                    </DockPanel>
+                    <Border Style="{StaticResource Style.Segmented}" HorizontalAlignment="Left" IsEnabled="{Binding CanEditSettings}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Content="Masa–volumen" GroupName="Method" Style="{StaticResource Style.RadioButton.Segment}"
+                                         AutomationProperties.AutomationId="MethodMassVolume"
+                                         ToolTip="Patrón másico (Coriolis, KF en pulsos/kg): pide la densidad del patrón"
+                                         IsChecked="{Binding Method, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=MassVolume}" />
+                            <RadioButton Content="Volumen–volumen" GroupName="Method" Style="{StaticResource Style.RadioButton.Segment}"
+                                         AutomationProperties.AutomationId="MethodVolumeVolume"
+                                         ToolTip="Patrón volumétrico (KF en pulsos/L)"
+                                         IsChecked="{Binding Method, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=VolumeVolume}" />
+                        </StackPanel>
+                    </Border>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <!-- T y N con ancho fijo: el número siempre cabe entero (antes N se cortaba con ventanas estrechas). -->
+                            <ColumnDefinition Width="1.15*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="68" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="60" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <Label Style="{StaticResource FieldLabel}" Target="{Binding ElementName=ReferenceKBox}">
+                                <TextBlock TextTrimming="CharacterEllipsis"><Run Text="KF patrón [" /><Run Text="{Binding ReferenceKFactorUnit, Mode=OneWay}" /><Run Text="]" /></TextBlock>
+                            </Label>
+                            <TextBox x:Name="ReferenceKBox" Style="{StaticResource CompactBox}" Text="{Binding ReferenceKFactorText, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.AutomationId="ReferenceKFactor" AutomationProperties.Name="KF del patrón" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <Label Content="KF _IBP [pulsos/L]" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=UnderTestKBox}" />
+                            <TextBox x:Name="UnderTestKBox" Style="{StaticResource CompactBox}" Text="{Binding UnderTestKFactorText, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.AutomationId="UnderTestKFactor" AutomationProperties.Name="KF del IBP" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <Label Content="_T [s]" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=GateBox}" />
+                            <TextBox x:Name="GateBox" Style="{StaticResource ShortNumberBox}" Text="{Binding GateSecondsText, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.AutomationId="GateSeconds" AutomationProperties.Name="Tiempo de medición T en segundos" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="6">
+                            <Label Content="_N" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=RowCountBox}" />
+                            <TextBox x:Name="RowCountBox" Style="{StaticResource ShortNumberBox}" Text="{Binding RowCountText, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.AutomationId="RowCount" AutomationProperties.Name="Número de medidas N" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{Binding ReferenceKFactorError}" Style="{StaticResource Style.Text.Caption}" Foreground="{StaticResource Brush.Danger}" Margin="0,6,0,0"
+                               Visibility="{Binding ReferenceKFactorError, Converter={StaticResource NullToCollapsedConverter}}" />
+                    <TextBlock Text="{Binding UnderTestKFactorError}" Style="{StaticResource Style.Text.Caption}" Foreground="{StaticResource Brush.Danger}" Margin="0,6,0,0"
+                               Visibility="{Binding UnderTestKFactorError, Converter={StaticResource NullToCollapsedConverter}}" />
+                    <!-- Densidad del patrón: un único valor por serie ('Protocol RP'!G21), solo en masa–volumen. Editable siempre. -->
+                    <DockPanel Margin="0,8,0,0" Visibility="{Binding IsMassVolume, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Label DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=DensityBox}"
+                               VerticalAlignment="Center" Margin="0,0,10,0">
+                            <TextBlock><Run Text="Densidad patrón del punto " /><Run Text="{Binding SelectedPoint.Number, Mode=OneWay}" /><Run Text=" [kg/m³]" /></TextBlock>
+                        </Label>
+                        <TextBox x:Name="DensityBox" Style="{StaticResource CompactBox}" Width="110" HorizontalAlignment="Left"
+                                 Text="{Binding ReferenceDensityText, UpdateSourceTrigger=LostFocus}"
+                                 AutomationProperties.AutomationId="ReferenceDensity" AutomationProperties.Name="Densidad del patrón en kilogramos por metro cúbico" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding ReferenceDensityError}" Style="{StaticResource Style.Text.Caption}" Foreground="{StaticResource Brush.Danger}" Margin="0,6,0,0"
+                               Visibility="{Binding ReferenceDensityError, Converter={StaticResource NullToCollapsedConverter}}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Mandos -->
+            <Border Grid.Column="2" Style="{StaticResource Style.Card}" Padding="16,14,16,6" Margin="8,0,0,0">
+                <StackPanel>
+                    <TextBlock Text="MEDICIÓN" Style="{StaticResource CardTitle}" />
+                    <UniformGrid Columns="2">
+                        <Button Content="Iniciar" Style="{StaticResource Style.Button.Primary}" MinHeight="36" Margin="0,0,4,8" Command="{Binding StartCommand}"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Play}" ToolTip="Medir las filas pendientes del punto elegido (F5)" AutomationProperties.AutomationId="StartButton" />
+                        <Button Content="Parar" Style="{StaticResource ToolbarButton}" Margin="4,0,0,8" Command="{Binding StopCommand}" HorizontalContentAlignment="Center"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Stop}" ToolTip="Detener y descartar la fila en curso (F6)" AutomationProperties.AutomationId="StopButton" />
+                        <Button Content="Terminar" Style="{StaticResource ToolbarButton}" Margin="0,0,4,8" Command="{Binding FinishCommand}" HorizontalContentAlignment="Center"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Check}" ToolTip="Cerrar el punto elegido con sus filas completas" AutomationProperties.AutomationId="FinishButton" />
+                        <Button Content="Exportar" Style="{StaticResource ToolbarButton}" Margin="4,0,0,8" Command="{Binding ExportCommand}" HorizontalContentAlignment="Center"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Save}" ToolTip="Guardar las mediciones de todos los puntos en Excel (.xlsx) o CSV" AutomationProperties.AutomationId="ExportButton" />
+                        <Button Content="{Binding ResetLabel}" Style="{StaticResource Style.Button.GhostDanger}" MinHeight="36" Padding="8,0" Margin="0,0,4,8" Command="{Binding ResetCommand}"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Restart}" ToolTip="Borrar las filas del punto elegido (pide confirmación); los demás puntos no cambian" AutomationProperties.AutomationId="ResetButton" />
+                        <Button Content="Siguiente" Style="{StaticResource Style.Button.Primary}" MinHeight="36" Margin="4,0,0,8"
+                                Command="{Binding DataContext.Wizard.NextCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.ArrowRight}" ToolTip="Pasar a «MF y error»" AutomationProperties.AutomationId="NextButton" />
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Avisos -->
+        <StackPanel Grid.Row="1" Margin="0,12,0,0">
+            <ContentControl Style="{StaticResource Style.Callout}" Content="{Binding InfoText}" Margin="0,0,0,8" />
+            <ContentControl Style="{StaticResource Style.Callout.Warning}" Content="{Binding ProcedureNotesText}" Margin="0,0,0,8" />
+            <ContentControl Style="{StaticResource Style.Callout.Warning}" Margin="0,0,0,8"
+                            Content="Contador en MODO SIMULACIÓN: los datos sirven para probar la app, no para calibrar."
+                            Visibility="{Binding Connection.IsSimulated, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        </StackPanel>
+
+        <!-- ===================== Puntos de caudal ===================== -->
+        <!--
+            Tira de puntos: una pestaña por caudal (etiqueta automática + estado con icono y texto). La elegida es la que se ve
+            en la tabla y la que mide «Iniciar». A la derecha, «Siguiente caudal» (destacado cuando está disponible) y, aparte,
+            las acciones peligrosas discretas. Mientras se mide, la lista no se puede cambiar.
+        -->
+        <Border Grid.Row="2" Style="{StaticResource Style.Card.Flat}" Padding="10,8" Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Pestañas de los puntos -->
+                <ListBox x:Name="PointsList" Grid.Column="0" Style="{StaticResource Style.ListBox.PointStrip}"
+                         ItemsSource="{Binding Points}" SelectedItem="{Binding SelectedPoint, Mode=TwoWay}" IsEnabled="{Binding CanChangePoint}"
+                         SelectionChanged="OnPointsSelectionChanged"
+                         AutomationProperties.AutomationId="PointsList" AutomationProperties.Name="Puntos de caudal"
+                         AutomationProperties.HelpText="Elige un punto para ver su tabla. Con las flechas izquierda y derecha cambias de punto.">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource Style.ListBoxItem.PointChip}">
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                            <Setter Property="AutomationProperties.AutomationId" Value="{Binding Number, StringFormat='Point{0}'}" />
+                            <Setter Property="AutomationProperties.ItemStatus" Value="{Binding StatusText}" />
+                            <Setter Property="ToolTip" Value="{Binding StatusText}" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type wizard:FlowPointViewModel}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Path x:Name="StateIcon" Style="{StaticResource Style.Icon}" Width="16" Height="16" Margin="0,0,9,0"
+                                      Data="{StaticResource Icon.CircleOutline}" Fill="{StaticResource Brush.TextMuted}" />
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="13" />
+                                    <TextBlock x:Name="StateText" Text="{Binding StatusText}" FontSize="11.5" Foreground="{StaticResource Brush.TextMuted}" Margin="0,1,0,0" />
+                                </StackPanel>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <!-- Con filas pero sin terminar: faltan filas -->
+                                <DataTrigger Binding="{Binding HasMeasuredRows}" Value="True">
+                                    <Setter TargetName="StateIcon" Property="Data" Value="{StaticResource Icon.AlertCircle}" />
+                                    <Setter TargetName="StateIcon" Property="Fill" Value="{StaticResource Brush.Warning}" />
+                                </DataTrigger>
+                                <!-- Terminado -->
+                                <DataTrigger Binding="{Binding IsFinished}" Value="True">
+                                    <Setter TargetName="StateIcon" Property="Data" Value="{StaticResource Icon.CheckCircle}" />
+                                    <Setter TargetName="StateIcon" Property="Fill" Value="{StaticResource Brush.Success}" />
+                                </DataTrigger>
+                                <!-- Medido pero faltan T/P o la densidad (QA3-005): aviso ámbar en lugar del ✓; el texto lo da StatusText -->
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsFinished}" Value="True" />
+                                        <Condition Binding="{Binding HasMissingManualData}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter TargetName="StateIcon" Property="Data" Value="{StaticResource Icon.AlertCircle}" />
+                                    <Setter TargetName="StateIcon" Property="Fill" Value="{StaticResource Brush.Warning}" />
+                                </MultiDataTrigger>
+                                <!-- Elegido: el texto secundario pasa a Text para mantener el contraste sobre el fondo teal -->
+                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                    <Setter TargetName="StateText" Property="Foreground" Value="{StaticResource Brush.Text}" />
+                                </DataTrigger>
+                                <!-- En curso: el punto elegido mientras se mide -->
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True" />
+                                        <Condition Binding="{Binding Data.IsMeasuring, Source={StaticResource PageProxy}}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter TargetName="StateIcon" Property="Data" Value="{StaticResource Icon.Timer}" />
+                                    <Setter TargetName="StateIcon" Property="Fill" Value="{StaticResource Brush.AccentBright}" />
+                                    <Setter TargetName="StateText" Property="Text" Value="{Binding StatusText, StringFormat='Midiendo · {0}'}" />
+                                </MultiDataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Siguiente caudal: acción natural tras terminar un punto; la segunda línea dice qué hacer después -->
+                <Button x:Name="AddPointButton" Grid.Column="1" Style="{StaticResource Style.Button.AddPoint}" MinHeight="46" Margin="10,0,0,0"
+                        VerticalAlignment="Center" HorizontalContentAlignment="Left" Command="{Binding AddPointCommand}" behaviors:FieldAssist.Icon="{StaticResource Icon.Plus}"
+                        AutomationProperties.AutomationId="AddPointButton" AutomationProperties.Name="Siguiente caudal"
+                        AutomationProperties.HelpText="Crea el punto siguiente. Después ajusta tu línea al nuevo caudal y pulsa Iniciar.">
+                    <Button.ToolTip>
+                        <ToolTip>
+                            <TextBlock TextWrapping="Wrap" MaxWidth="300"
+                                       Text="Crea el punto siguiente (vacío) y lo elige. Está disponible cuando todos los puntos están terminados y hay menos de 10." />
+                        </ToolTip>
+                    </Button.ToolTip>
+                    <StackPanel>
+                        <TextBlock Text="Siguiente caudal" />
+                        <TextBlock Text="Luego ajusta tu línea y pulsa «Iniciar»" FontSize="11.5" FontWeight="Normal" />
+                    </StackPanel>
+                </Button>
+
+                <!-- Acciones peligrosas: discretas, apiladas y separadas de la acción principal (piden confirmación) -->
+                <Border Grid.Column="2" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1,0,0,0" Margin="10,0,0,0" Padding="6,0,0,0">
+                    <StackPanel VerticalAlignment="Center">
+                        <Button Content="Eliminar punto" Style="{StaticResource Style.Button.GhostDanger.Compact}" HorizontalContentAlignment="Left"
+                                Command="{Binding RemovePointCommand}" behaviors:FieldAssist.Icon="{StaticResource Icon.Delete}"
+                                ToolTip="Quitar el punto elegido con todas sus filas (pide confirmación). Hace falta tener al menos dos puntos."
+                                AutomationProperties.AutomationId="RemovePointButton" AutomationProperties.Name="Eliminar punto" />
+                        <Button Content="Restablecer todo" Style="{StaticResource Style.Button.GhostDanger.Compact}" HorizontalContentAlignment="Left" Margin="0,2,0,0"
+                                Command="{Binding ResetAllCommand}" behaviors:FieldAssist.Icon="{StaticResource Icon.Restart}"
+                                ToolTip="Borrar todos los puntos y sus filas y empezar una calibración nueva (pide confirmación)"
+                                AutomationProperties.AutomationId="ResetAllButton" AutomationProperties.Name="Restablecer todo" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Estado de la medición del punto elegido -->
+        <DockPanel Grid.Row="3" Margin="2,0,2,8">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding CompletedSummary}" Style="{StaticResource Style.Text.Caption}" FontSize="13" VerticalAlignment="Center"
+                       AutomationProperties.AutomationId="CompletedSummary" />
+            <Border DockPanel.Dock="Right" Style="{StaticResource Style.Chip}" Padding="8,1" Margin="12,0,10,0"
+                    ToolTip="Puntos de caudal de esta calibración (uno por cada caudal que ajustas en la línea)">
+                <TextBlock FontSize="12" Foreground="{StaticResource Brush.TextMuted}" AutomationProperties.AutomationId="PointsSummary">
+                    <Run Text="{Binding PointsSummary, Mode=OneWay}" /><Run Text=" · máx. " /><Run Text="{Binding Source={x:Static wizard:AcquisitionPageViewModel.MaxPoints}, Mode=OneWay}" />
+                </TextBlock>
+            </Border>
+            <Path DockPanel.Dock="Left" Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Timer}" Width="16" Height="16" Margin="0,0,8,0" />
+            <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding StatusText}"
+                       AutomationProperties.AutomationId="MeasurementStatus" AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+
+        <!-- ===================== Tabla de mediciones ===================== -->
+        <DataGrid Grid.Row="4" ItemsSource="{Binding Rows}" IsReadOnly="True" RowStyle="{StaticResource SeriesRowStyle}"
+                  AutomationProperties.AutomationId="SeriesGrid" AutomationProperties.Name="Tabla de mediciones" FrozenColumnCount="2">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="N.º" Binding="{Binding Number}" Width="44" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                <!-- Estado y progreso de la fila: segunda columna y fija, siempre visible aunque la tabla se desplace en horizontal -->
+                <DataGridTemplateColumn Header="Estado" Width="112">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" FontSize="12" />
+                                <ProgressBar Value="{Binding ProgressPercent, Mode=OneWay}" Maximum="100" Height="4" Margin="0,3,0,0"
+                                             Visibility="{Binding IsRunning, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Style.Text.Caption}" FontSize="11" TextWrapping="Wrap"
+                                           ToolTip="{Binding ProgressText}"
+                                           Visibility="{Binding ProgressText, Converter={StaticResource NullToCollapsedConverter}}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Binding="{Binding ReferenceFlow, StringFormat=N3}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}">
+                    <DataGridTextColumn.Header>
+                        <TextBlock Text="{Binding Data.ReferenceFlowHeader, Source={StaticResource PageProxy}}" TextWrapping="Wrap" TextAlignment="Center" />
+                    </DataGridTextColumn.Header>
+                </DataGridTextColumn>
+                <DataGridTextColumn Header="Caudal IBP [L/min]" Binding="{Binding UnderTestFlow, StringFormat=N3}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                <DataGridTextColumn Header="Frecuencia patrón [Hz]" Binding="{Binding ReferenceFrequencyHz, StringFormat=N3}" Width="76" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                <DataGridTextColumn Header="Frecuencia IBP [Hz]" Binding="{Binding UnderTestFrequencyHz, StringFormat=N3}" Width="76" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                <DataGridTextColumn Header="Pulsos patrón" Binding="{Binding ReferencePulses, StringFormat=N0}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                <DataGridTextColumn Header="Pulsos IBP" Binding="{Binding UnderTestPulses, StringFormat=N0}" Width="66" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                <DataGridTextColumn Binding="{Binding ReferenceQuantity, StringFormat=N4}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}">
+                    <DataGridTextColumn.Header>
+                        <TextBlock Text="{Binding Data.ReferenceQuantityHeader, Source={StaticResource PageProxy}}" TextWrapping="Wrap" TextAlignment="Center" />
+                    </DataGridTextColumn.Header>
+                </DataGridTextColumn>
+                <DataGridTextColumn Header="Volumen IBP [L]" Binding="{Binding UnderTestVolume, StringFormat=N4}" Width="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+
+                <!-- Datos manuales: se escriben directamente en la celda (coma o punto decimal). -->
+                <DataGridTemplateColumn Header="Temperatura patrón [°C]" Width="78">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBox Style="{StaticResource Style.TextBox.Cell}" Text="{Binding ReferenceTemperatureText, UpdateSourceTrigger=LostFocus}"
+                                     AutomationProperties.Name="{Binding Number, StringFormat='Temperatura patrón, fila {0}'}"
+                                     BorderBrush="{Binding ReferenceTemperatureInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Temperatura IBP [°C]" Width="78">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBox Style="{StaticResource Style.TextBox.Cell}" Text="{Binding UnderTestTemperatureText, UpdateSourceTrigger=LostFocus}"
+                                     AutomationProperties.Name="{Binding Number, StringFormat='Temperatura IBP, fila {0}'}"
+                                     BorderBrush="{Binding UnderTestTemperatureInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Presión patrón [kPa]" Width="70">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBox Style="{StaticResource Style.TextBox.Cell}" Text="{Binding ReferencePressureText, UpdateSourceTrigger=LostFocus}"
+                                     AutomationProperties.Name="{Binding Number, StringFormat='Presión patrón, fila {0}'}"
+                                     BorderBrush="{Binding ReferencePressureInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Presión IBP [kPa]" Width="70">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBox Style="{StaticResource Style.TextBox.Cell}" Text="{Binding UnderTestPressureText, UpdateSourceTrigger=LostFocus}"
+                                     AutomationProperties.Name="{Binding Number, StringFormat='Presión IBP, fila {0}'}"
+                                     BorderBrush="{Binding UnderTestPressureInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

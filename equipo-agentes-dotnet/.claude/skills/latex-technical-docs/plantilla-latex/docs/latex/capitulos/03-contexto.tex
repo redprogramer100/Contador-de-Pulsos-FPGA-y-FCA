@@ -1,0 +1,28 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+\chapter{Contexto y alcance}
+\label{cap:contexto}
+% arc42 §3 + C4 nivel 1 (contexto del sistema): el sistema como una caja, sus usuarios
+% y los sistemas externos con los que se comunica.
+
+\section{Diagrama de contexto (C4 nivel 1)}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=1.6cm and 2.6cm]
+  \node[c4persona] (usuario) {\textbf{Usuario}\\[2pt]\scriptsize[Persona]\\ Usa la aplicación};
+  \node[c4sistema, below=of usuario] (app) {\textbf{\DocProyecto}\\[2pt]\scriptsize[Sistema de software]\\ Aplicación de escritorio WPF};
+  \node[c4externo, right=of app] (ext) {\textbf{Sistema externo}\\[2pt]\scriptsize[Sistema]\\ p.\,ej. API o base de datos};
+  \draw[c4rel] (usuario) -- node[c4etq,right]{Usa} (app);
+  \draw[c4rel] (app) -- node[c4etq,above]{Lee/escribe\\{[HTTPS / SQL]}} (ext);
+\end{tikzpicture}
+\caption{Contexto del sistema.}\label{fig:c4-contexto}
+\end{figure}
+\leyendac{Azul oscuro: personas. Azul: el sistema documentado. Gris: sistemas externos. Las flechas indican quién inicia la comunicación.}
+
+\section{Interfaces externas}
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule \textbf{Sistema} & \textbf{Protocolo} & \textbf{Datos intercambiados} \\ \midrule
+\pendiente{} & & \\
+\bottomrule
+\end{tabularx}
+
+\end{document}

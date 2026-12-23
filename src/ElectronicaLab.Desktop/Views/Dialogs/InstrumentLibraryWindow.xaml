@@ -1,0 +1,749 @@
+<Window x:Class="ElectronicaLab.Desktop.Views.Dialogs.InstrumentLibraryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:glob="clr-namespace:System.Globalization;assembly=System.Runtime"
+        xmlns:inst="clr-namespace:ElectronicaLab.Desktop.ViewModels.Instruments"
+        xmlns:behaviors="clr-namespace:ElectronicaLab.Desktop.Behaviors"
+        xmlns:converters="clr-namespace:ElectronicaLab.Desktop.Converters"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=inst:InstrumentLibraryViewModel, IsDesignTimeCreatable=False}"
+        Title="Electrónica Lab · Configuración de patrones" Icon="/Assets/app.ico"
+        Style="{StaticResource Style.Window.Dialog}"
+        Width="1240" Height="860" MinWidth="820" MinHeight="480" ShowInTaskbar="False" WindowStartupLocation="CenterScreen"
+        behaviors:ViewEvents.LoadedCommand="{Binding LoadCommand}">
+    <!--
+        Configuración de patrones (diseñador). Contrato: docs/plan/configuracion-patrones.md.
+        Izquierda: biblioteca agrupada (Patrones / Instrumentos auxiliares) con la vigencia en color + texto.
+        Derecha: copia de trabajo. Jerarquía de arriba abajo:
+          1) Datos del certificado (código, descripción, certificado, origen, fecha, vigencia + indicador).
+          2) Solo patrón: incertidumbres y con qué caudal se evalúa MFp.
+          3) Puntos del certificado (tabla editable).
+          4) Solo patrón: polinomio MFp(Q) y ajuste por mínimos cuadrados (vista previa sin aplicar).
+          5) Identificación del equipo (marca, modelo, serie, unidad, resolución).
+        Abajo (fila Auto, siempre visible): problemas de validación (con desplazamiento propio), aviso de cambios sin guardar y
+        estado, y la barra de acciones: Restaurar copia anterior (biblioteca entera, a la izquierda) | Descartar / Cerrar / Guardar (Ctrl+S).
+        Tamaño (QA2-008): 1240×860 preferido, acotado al área de trabajo en el code-behind (solo visual); mínimo 820×480 para
+        portátiles de 1366×768 con escalado 125-150 %. Lo que no cabe se desplaza dentro de la lista y del editor.
+        Números: los cuadros editables muestran el texto del ViewModel tal cual (todas las cifras, «R»), en monoespaciada;
+        las tablas de solo lectura formatean con la cultura actual (coma decimal en es-BO).
+    -->
+    <Window.InputBindings>
+        <KeyBinding Modifiers="Control" Key="S" Command="{Binding SaveCommand}" />
+    </Window.InputBindings>
+
+    <Window.Resources>
+        <converters:BooleanToBrushConverter x:Key="InvalidBorderConverter" TrueBrush="{StaticResource Brush.Danger}" FalseBrush="{StaticResource Brush.InputBorder}" />
+        <converters:AbsoluteEqualsConverter x:Key="AbsoluteEqualsConverter" />
+
+        <CollectionViewSource x:Key="InstrumentsView" Source="{Binding Instruments}">
+            <CollectionViewSource.GroupDescriptions>
+                <PropertyGroupDescription PropertyName="Group" />
+            </CollectionViewSource.GroupDescriptions>
+        </CollectionViewSource>
+
+        <!-- ===================== Estilos locales ===================== -->
+        <Style x:Key="SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Overline}">
+            <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="SectionRule" TargetType="Border">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{StaticResource Brush.Border}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="12,0" />
+        </Style>
+
+        <Style x:Key="FieldLabel" TargetType="Label" BasedOn="{StaticResource {x:Type Label}}">
+            <Setter Property="Margin" Value="0,10,0,0" />
+            <Setter Property="Padding" Value="0,0,0,5" />
+        </Style>
+
+        <Style x:Key="FieldBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="38" />
+        </Style>
+
+        <!-- Coeficientes e incertidumbres: monoespaciada para leer y comparar todas las cifras -->
+        <Style x:Key="NumberBox" TargetType="TextBox" BasedOn="{StaticResource FieldBox}">
+            <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+            <Setter Property="FontSize" Value="13.5" />
+        </Style>
+
+        <Style x:Key="CellMono" TargetType="TextBox" BasedOn="{StaticResource Style.TextBox.Cell}">
+            <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+            <Setter Property="FontSize" Value="12.5" />
+        </Style>
+
+        <Style x:Key="MonoCellText" TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Cell.Number}">
+            <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+
+        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource Style.Button.Secondary}">
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+
+        <Style x:Key="ToolDangerButton" TargetType="Button" BasedOn="{StaticResource Style.Button.SecondaryDanger}">
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+
+        <!-- Vigencia: punto de color (lista) -->
+        <Style x:Key="ValidityDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Height" Value="10" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="0,5,10,0" />
+            <Setter Property="Fill" Value="{StaticResource Brush.TextSubtle}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="Valid">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Success}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="ExpiresSoon">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Warning}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="Expired">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Danger}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Vigencia: texto de la lista en el color del estado (contraste ≥ 5,3:1 sobre Surface) -->
+        <Style x:Key="ValidityCaption" TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Caption}">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="Valid">
+                    <Setter Property="Foreground" Value="{StaticResource Brush.Success}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="ExpiresSoon">
+                    <Setter Property="Foreground" Value="{StaticResource Brush.Warning}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="Expired">
+                    <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Vigencia: pastilla del editor (fondo tintado + icono + texto) -->
+        <Style x:Key="ValidityPill" TargetType="Border">
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="10,4,12,4" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="{StaticResource Brush.SurfaceAlt}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="Valid">
+                    <Setter Property="Background" Value="{StaticResource Brush.SuccessSoft}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.SuccessBorder}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="ExpiresSoon">
+                    <Setter Property="Background" Value="{StaticResource Brush.WarningSoft}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.WarningBorder}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="Expired">
+                    <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.DangerBorder}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ValidityIcon" TargetType="Path">
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="Fill" Value="{StaticResource Brush.TextMuted}" />
+            <Setter Property="Data" Value="{StaticResource Icon.Info}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="Valid">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Success}" />
+                    <Setter Property="Data" Value="{StaticResource Icon.CheckCircle}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="ExpiresSoon">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Warning}" />
+                    <Setter Property="Data" Value="{StaticResource Icon.Alert}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ValidityStatus}" Value="Expired">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Danger}" />
+                    <Setter Property="Data" Value="{StaticResource Icon.AlertCircle}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Fila del residual máximo del ajuste: fondo ámbar suave + etiqueta «máx.» (no solo color) -->
+        <Style x:Key="ResidualRowStyle" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+            <Style.Triggers>
+                <DataTrigger Value="True">
+                    <DataTrigger.Binding>
+                        <MultiBinding Converter="{StaticResource AbsoluteEqualsConverter}">
+                            <Binding Path="Residual" />
+                            <Binding Path="DataContext.FitPreview.MaxAbsoluteResidual" RelativeSource="{RelativeSource AncestorType=DataGrid}" />
+                        </MultiBinding>
+                    </DataTrigger.Binding>
+                    <Setter Property="Background" Value="{StaticResource Brush.WarningSoft}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="MaxResidualTag" TargetType="TextBlock">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Setter Property="Text" Value="máx." />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource Brush.Warning}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+            <Style.Triggers>
+                <DataTrigger Value="True">
+                    <DataTrigger.Binding>
+                        <MultiBinding Converter="{StaticResource AbsoluteEqualsConverter}">
+                            <Binding Path="Residual" />
+                            <Binding Path="DataContext.FitPreview.MaxAbsoluteResidual" RelativeSource="{RelativeSource AncestorType=DataGrid}" />
+                        </MultiBinding>
+                    </DataTrigger.Binding>
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- ===================== 1) Datos del certificado (común) ===================== -->
+        <DataTemplate x:Key="CertificateSectionTemplate" DataType="{x:Type inst:InstrumentEditorViewModel}">
+            <StackPanel>
+                <DockPanel Margin="0,4,0,0">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource ValidityPill}" AutomationProperties.Name="{Binding ValidityText, StringFormat='Vigencia: {0}'}"
+                            AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="EditorValidity">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource ValidityIcon}" />
+                            <TextBlock Text="{Binding ValidityText}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="DATOS DEL CERTIFICADO" Style="{StaticResource SectionTitle}" />
+                    <Border Style="{StaticResource SectionRule}" />
+                </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <Label Content="_Código" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=CodeBox}" />
+                        <TextBox x:Name="CodeBox" Style="{StaticResource FieldBox}" FontWeight="SemiBold" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.AutomationId="InstrumentCode" AutomationProperties.Name="Código" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Grid.ColumnSpan="5">
+                        <Label Content="_Descripción" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=DescriptionBox}" />
+                        <TextBox x:Name="DescriptionBox" Style="{StaticResource FieldBox}" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Descripción" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Grid.Column="0">
+                        <Label Content="N.º de cer_tificado" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=CertificateBox}" />
+                        <TextBox x:Name="CertificateBox" Style="{StaticResource FieldBox}" Text="{Binding Certificate, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Número de certificado" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="2">
+                        <Label Content="_Origen (laboratorio)" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=OriginBox}" />
+                        <TextBox x:Name="OriginBox" Style="{StaticResource FieldBox}" Text="{Binding Origin, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Origen (laboratorio que calibró)" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="4">
+                        <Label Content="_Fecha de calibración" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=CalibrationDatePicker}" />
+                        <DatePicker x:Name="CalibrationDatePicker" SelectedDate="{Binding CalibrationDate}" MinHeight="38"
+                                    AutomationProperties.Name="Fecha de calibración" AutomationProperties.AutomationId="CalibrationDate" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="6">
+                        <Label Content="_Vigencia [años]" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=ValidityYearsBox}" />
+                        <TextBox x:Name="ValidityYearsBox" Style="{StaticResource FieldBox}" Text="{Binding ValidityYearsText, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Vigencia del certificado en años"
+                                 BorderBrush="{Binding ValidityYearsInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- ===================== 5) Identificación del equipo (común) ===================== -->
+        <DataTemplate x:Key="EquipmentSectionTemplate" DataType="{x:Type inst:InstrumentEditorViewModel}">
+            <StackPanel Margin="0,22,0,0">
+                <DockPanel>
+                    <TextBlock Text="IDENTIFICACIÓN DEL EQUIPO" Style="{StaticResource SectionTitle}" />
+                    <Border Style="{StaticResource SectionRule}" Margin="12,0,0,0" />
+                </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="1.4*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="1.2*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="0.7*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="0.8*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <Label Content="_Marca" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=BrandBox}" />
+                        <TextBox x:Name="BrandBox" Style="{StaticResource FieldBox}" Text="{Binding Brand, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Marca" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <Label Content="Mode_lo" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=ModelBox}" />
+                        <TextBox x:Name="ModelBox" Style="{StaticResource FieldBox}" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Modelo" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <Label Content="N.º de _serie" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=SerialBox}" />
+                        <TextBox x:Name="SerialBox" Style="{StaticResource FieldBox}" Text="{Binding SerialNumber, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Número de serie" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="6">
+                        <Label Content="_Unidad" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=UnitBox}" />
+                        <TextBox x:Name="UnitBox" Style="{StaticResource FieldBox}" Text="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Unidad" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="8">
+                        <Label Content="_Resolución" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=ResolutionBox}" />
+                        <TextBox x:Name="ResolutionBox" Style="{StaticResource NumberBox}" Text="{Binding ResolutionText, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Resolución"
+                                 BorderBrush="{Binding ResolutionInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- ===================== Patrón ===================== -->
+        <DataTemplate DataType="{x:Type inst:StandardEditorViewModel}">
+            <StackPanel>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource CertificateSectionTemplate}" Focusable="False" IsTabStop="False" />
+
+                <!-- 2) Incertidumbres y evaluación de MFp -->
+                <Grid Margin="0,2,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.25*" MinWidth="200" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="0.8*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="1.95*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <Label Content="U del MF (k = 2)" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=MeterFactorUncertaintyBox}" />
+                        <TextBox x:Name="MeterFactorUncertaintyBox" Style="{StaticResource NumberBox}" Text="{Binding MeterFactorUncertaintyText, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Incertidumbre expandida del MF del patrón, k igual a 2" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <Label Content="U de la densidad [kg/m³]" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=DensityUncertaintyBox}" />
+                        <TextBox x:Name="DensityUncertaintyBox" Style="{StaticResource NumberBox}" Text="{Binding DensityUncertaintyText, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Incertidumbre expandida de la densidad en kilogramos por metro cúbico"
+                                 ToolTip="0 si el patrón es volumétrico" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <Label Content="MFp(Q) se _evalúa con" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=FlowSourceBox}" />
+                        <ComboBox x:Name="FlowSourceBox" ItemsSource="{Binding FlowSourceOptions}" SelectedItem="{Binding SelectedFlowSource}" MinHeight="38"
+                                  AutomationProperties.Name="Caudal con que se evalúa MFp" />
+                    </StackPanel>
+                </Grid>
+                <CheckBox Content="Patrón másico (masa–volumen: aplica 1000/ρ)" IsChecked="{Binding IsMass}" Margin="0,12,0,0"
+                          AutomationProperties.Name="Patrón másico, masa–volumen" />
+
+                <!-- 3) Puntos del certificado -->
+                <DockPanel Margin="0,24,0,0">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource Style.Chip}">
+                        <TextBlock Text="{Binding PointsSummary}" FontSize="12" Foreground="{StaticResource Brush.TextMuted}" />
+                    </Border>
+                    <TextBlock Text="PUNTOS DEL CERTIFICADO" Style="{StaticResource SectionTitle}" />
+                    <Border Style="{StaticResource SectionRule}" />
+                </DockPanel>
+                <DockPanel Margin="0,8,0,8" LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button Content="Agregar punto" Style="{StaticResource ToolButton}" Command="{Binding AddPointCommand}"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Plus}" ToolTip="Añadir una fila vacía al final" />
+                        <Button Content="Duplicar punto" Style="{StaticResource ToolButton}" Command="{Binding DuplicatePointCommand}" Margin="8,0,0,0"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Copy}" ToolTip="Copiar la fila elegida justo debajo" />
+                        <Button Content="Eliminar punto" Style="{StaticResource ToolDangerButton}" Command="{Binding DeletePointCommand}" Margin="8,0,0,0"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Delete}" ToolTip="Quitar la fila elegida" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding FlowUnitHint}" Style="{StaticResource Style.Text.Caption}" FontSize="12.5" TextWrapping="Wrap"
+                               VerticalAlignment="Center" Margin="0,0,16,0" />
+                </DockPanel>
+                <ContentControl Style="{StaticResource Style.Callout}" Margin="0,0,0,8" Visibility="{Binding Points.Count, Converter={StaticResource EqualsToVisibilityConverter}, ConverterParameter=0}"
+                                Content="Aún no hay puntos. Pulsa «Agregar punto» y copia caudal y MF del certificado; con 4 caudales distintos o más puedes ajustar el polinomio." />
+                <DataGrid ItemsSource="{Binding Points}" SelectedItem="{Binding SelectedPoint}" AutoGenerateColumns="False" CanUserAddRows="False"
+                          CanUserDeleteRows="False" HeadersVisibility="Column" MaxHeight="232" AutomationProperties.Name="Puntos del certificado del patrón"
+                          AutomationProperties.AutomationId="StandardPointsGrid">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Caudal" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Style="{StaticResource CellMono}" Text="{Binding FlowText, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Caudal"
+                                             BorderBrush="{Binding FlowInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="MF" Width="1.4*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Style="{StaticResource CellMono}" Text="{Binding MeterFactorText, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="MF"
+                                             BorderBrush="{Binding MeterFactorInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="U del MF (opcional)" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Style="{StaticResource CellMono}" Text="{Binding UncertaintyText, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Incertidumbre del MF"
+                                             BorderBrush="{Binding UncertaintyInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <ContentControl Style="{StaticResource Style.Callout.Danger}" Content="{Binding FitErrorText}" Margin="0,8,0,0" />
+
+                <!-- 4) Polinomio MFp(Q) -->
+                <DockPanel Margin="0,24,0,0">
+                    <Button DockPanel.Dock="Right" Content="Ajustar polinomio desde puntos" Style="{StaticResource ToolButton}" Command="{Binding FitPolynomialCommand}"
+                            behaviors:FieldAssist.Icon="{StaticResource Icon.ChartLine}" AutomationProperties.AutomationId="FitPolynomialButton"
+                            ToolTip="Calcula b0..b3 por mínimos cuadrados con los puntos de la tabla. Verás el resultado antes de aplicarlo." />
+                    <TextBlock Style="{StaticResource SectionTitle}" Text="POLINOMIO MFp(Q) = b0 + b1·Q + b2·Q² + b3·Q³" />
+                    <Border Style="{StaticResource SectionRule}" />
+                </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Grid.Column="0">
+                        <Label Content="b0 (término independiente)" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=B0Box}" />
+                        <TextBox x:Name="B0Box" Style="{StaticResource NumberBox}" Text="{Binding B0Text, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Coeficiente b0"
+                                 BorderBrush="{Binding B0Invalid, Converter={StaticResource InvalidBorderConverter}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="2">
+                        <Label Content="b1 (multiplica a Q)" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=B1Box}" />
+                        <TextBox x:Name="B1Box" Style="{StaticResource NumberBox}" Text="{Binding B1Text, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Coeficiente b1"
+                                 BorderBrush="{Binding B1Invalid, Converter={StaticResource InvalidBorderConverter}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="0">
+                        <Label Content="b2 (multiplica a Q²)" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=B2Box}" />
+                        <TextBox x:Name="B2Box" Style="{StaticResource NumberBox}" Text="{Binding B2Text, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Coeficiente b2"
+                                 BorderBrush="{Binding B2Invalid, Converter={StaticResource InvalidBorderConverter}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="2">
+                        <Label Content="b3 (multiplica a Q³)" Style="{StaticResource FieldLabel}" Target="{Binding ElementName=B3Box}" />
+                        <TextBox x:Name="B3Box" Style="{StaticResource NumberBox}" Text="{Binding B3Text, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Coeficiente b3"
+                                 BorderBrush="{Binding B3Invalid, Converter={StaticResource InvalidBorderConverter}}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Vista previa del ajuste: solo se aplica si el usuario lo confirma -->
+                <Border Style="{StaticResource Style.Card.Flat}" Background="{StaticResource Brush.Background}" BorderBrush="{StaticResource Brush.InfoBorder}"
+                        Padding="16,14" Margin="0,16,0,0" AutomationProperties.Name="Ajuste calculado, sin aplicar"
+                        Visibility="{Binding HasFitPreview, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <StackPanel>
+                        <DockPanel>
+                            <Path DockPanel.Dock="Left" Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.ChartLine}" Fill="{StaticResource Brush.PrimaryBright}"
+                                  Width="16" Height="16" Margin="0,0,8,0" />
+                            <TextBlock Text="AJUSTE CALCULADO · SIN APLICAR" Style="{StaticResource SectionTitle}" Foreground="{StaticResource Brush.PrimaryBright}" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding FitPreview.Summary}" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="13" Foreground="{StaticResource Brush.TextMuted}" />
+                        <ItemsControl ItemsSource="{Binding FitPreview.Coefficients}" Margin="0,10,0,0" Focusable="False" IsTabStop="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="2" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Margin="0,2,12,2" FontFamily="{StaticResource Font.Mono}" FontSize="13.5"
+                                               AutomationProperties.Name="{Binding Text, StringFormat='Coeficiente calculado {0}'}">
+                                        <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource Brush.PrimaryBright}" /><Run Text=" = " Foreground="{StaticResource Brush.TextMuted}" /><Run Text="{Binding Text, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <DataGrid ItemsSource="{Binding FitPreview.Residuals}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="246" Margin="0,10,0,0"
+                                  RowStyle="{StaticResource ResidualRowStyle}" AutomationProperties.Name="Residuales del ajuste" MinRowHeight="30">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Caudal" Width="0.8*" ElementStyle="{StaticResource MonoCellText}"
+                                                    Binding="{Binding X, StringFormat=R, ConverterCulture={x:Static glob:CultureInfo.CurrentCulture}}" />
+                                <DataGridTextColumn Header="MF certificado" Width="1.3*" ElementStyle="{StaticResource MonoCellText}"
+                                                    Binding="{Binding Y, StringFormat=R, ConverterCulture={x:Static glob:CultureInfo.CurrentCulture}}" />
+                                <DataGridTextColumn Header="MF polinomio" Width="1.3*" ElementStyle="{StaticResource MonoCellText}"
+                                                    Binding="{Binding Fitted, StringFormat=R, ConverterCulture={x:Static glob:CultureInfo.CurrentCulture}}" />
+                                <DataGridTemplateColumn Header="Residual (certificado − polinomio)" Width="1.2*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource MaxResidualTag}" Margin="6,0,6,0" />
+                                                <TextBlock Style="{StaticResource MonoCellText}" Margin="0"
+                                                           Text="{Binding Residual, StringFormat='0.000E+00', ConverterCulture={x:Static glob:CultureInfo.CurrentCulture}}" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                            <Button Content="Descartar ajuste" Style="{StaticResource ToolButton}" Command="{Binding DiscardFitCommand}" MinHeight="38" />
+                            <Button Content="Aplicar coeficientes" Style="{StaticResource Style.Button.Primary}" Command="{Binding ApplyFitCommand}" Margin="10,0,0,0" MinHeight="38"
+                                    behaviors:FieldAssist.Icon="{StaticResource Icon.Check}" AutomationProperties.AutomationId="ApplyFitButton"
+                                    ToolTip="Copia b0..b3 a los cuadros de arriba (después pulsa Guardar)" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EquipmentSectionTemplate}" Focusable="False" IsTabStop="False" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- ===================== Instrumento auxiliar ===================== -->
+        <DataTemplate DataType="{x:Type inst:AuxiliaryEditorViewModel}">
+            <StackPanel>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource CertificateSectionTemplate}" Focusable="False" IsTabStop="False" />
+
+                <DockPanel Margin="0,24,0,0">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource Style.Chip}">
+                        <TextBlock Text="{Binding PointsSummary}" FontSize="12" Foreground="{StaticResource Brush.TextMuted}" />
+                    </Border>
+                    <TextBlock Text="PUNTOS DEL CERTIFICADO" Style="{StaticResource SectionTitle}" />
+                    <Border Style="{StaticResource SectionRule}" />
+                </DockPanel>
+                <DockPanel Margin="0,8,0,8">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Agregar punto" Style="{StaticResource ToolButton}" Command="{Binding AddPointCommand}"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Plus}" ToolTip="Añadir una fila vacía al final" />
+                        <Button Content="Duplicar punto" Style="{StaticResource ToolButton}" Command="{Binding DuplicatePointCommand}" Margin="8,0,0,0"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Copy}" ToolTip="Copiar la fila elegida justo debajo" />
+                        <Button Content="Eliminar punto" Style="{StaticResource ToolDangerButton}" Command="{Binding DeletePointCommand}" Margin="8,0,0,0"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Delete}" ToolTip="Quitar la fila elegida" />
+                    </StackPanel>
+                    <TextBlock Text="Indicación del instrumento, corrección y su incertidumbre, tal como figuran en el certificado." Style="{StaticResource Style.Text.Caption}"
+                               FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+                </DockPanel>
+                <ContentControl Style="{StaticResource Style.Callout}" Margin="0,0,0,8" Visibility="{Binding Points.Count, Converter={StaticResource EqualsToVisibilityConverter}, ConverterParameter=0}"
+                                Content="Aún no hay puntos. Pulsa «Agregar punto» y copia indicación, corrección e incertidumbre del certificado." />
+                <DataGrid ItemsSource="{Binding Points}" SelectedItem="{Binding SelectedPoint}" AutoGenerateColumns="False" CanUserAddRows="False"
+                          CanUserDeleteRows="False" HeadersVisibility="Column" MaxHeight="268" AutomationProperties.Name="Puntos del certificado del instrumento"
+                          AutomationProperties.AutomationId="AuxiliaryPointsGrid">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Indicación" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Style="{StaticResource CellMono}" Text="{Binding IndicationText, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Indicación"
+                                             BorderBrush="{Binding IndicationInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Corrección" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Style="{StaticResource CellMono}" Text="{Binding CorrectionText, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Corrección"
+                                             BorderBrush="{Binding CorrectionInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Incertidumbre" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Style="{StaticResource CellMono}" Text="{Binding UncertaintyText, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Incertidumbre"
+                                             BorderBrush="{Binding UncertaintyInvalid, Converter={StaticResource InvalidBorderConverter}}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Recta que usa el motor -->
+                <Border Style="{StaticResource Style.Card.Flat}" Background="{StaticResource Brush.Background}" Padding="14,10" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{Binding CorrectionLineText}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}" FontSize="13.5"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock Text="{Binding UncertaintyLineText}" TextWrapping="Wrap" Margin="0,4,0,0" FontFamily="{StaticResource Font.Mono}" FontSize="12.5"
+                                   Foreground="{StaticResource Brush.TextMuted}"
+                                   Visibility="{Binding UncertaintyLineText, Converter={StaticResource NullToCollapsedConverter}}" />
+                    </StackPanel>
+                </Border>
+
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EquipmentSectionTemplate}" Focusable="False" IsTabStop="False" />
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid Margin="24,4,24,18">
+        <Grid.ColumnDefinitions>
+            <!-- La lista cede ancho en pantallas estrechas (264-300; con 264 caben «Nuevo patrón» y «Nuevo auxiliar») y el editor se queda con el resto. -->
+            <ColumnDefinition Width="*" MinWidth="264" MaxWidth="300" />
+            <ColumnDefinition Width="20" />
+            <ColumnDefinition Width="3*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="160" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ===================== Cabecera ===================== -->
+        <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,14">
+            <ContentControl DockPanel.Dock="Right" Style="{StaticResource Style.Callout.Warning}" Content="{Binding ValidityWarningText}"
+                            MaxWidth="440" VerticalAlignment="Center" Margin="24,0,0,0" AutomationProperties.AutomationId="ValidityWarning" />
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Configuración de patrones" Style="{StaticResource Style.Text.Title}" FontSize="22" />
+                <TextBlock Style="{StaticResource Style.Text.Lead}" TextWrapping="Wrap" Margin="0,2,0,0"
+                           Text="Patrones e instrumentos auxiliares de la biblioteca. Los cambios se guardan, se auditan y el asistente recalcula con ellos." />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- ===================== Lista ===================== -->
+        <DockPanel Grid.Row="1">
+            <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,10,0,0">
+                <Button Content="Nuevo patrón" Style="{StaticResource ToolButton}" Padding="10,0" Command="{Binding AddStandardCommand}" Margin="0,0,5,0" MinHeight="38"
+                        behaviors:FieldAssist.Icon="{StaticResource Icon.Plus}" AutomationProperties.AutomationId="AddStandardButton"
+                        ToolTip="Crear un patrón nuevo (b0..b3 = 1, 0, 0, 0)" />
+                <Button Content="Nuevo auxiliar" Style="{StaticResource ToolButton}" Padding="10,0" Command="{Binding AddAuxiliaryCommand}" Margin="5,0,0,0" MinHeight="38"
+                        behaviors:FieldAssist.Icon="{StaticResource Icon.Plus}" AutomationProperties.AutomationId="AddAuxiliaryButton"
+                        ToolTip="Crear un instrumento auxiliar nuevo (sensor de temperatura o de presión)" />
+            </UniformGrid>
+            <Border Style="{StaticResource Style.Card.Flat}" Padding="6">
+                <ListBox ItemsSource="{Binding Source={StaticResource InstrumentsView}}" SelectedItem="{Binding SelectedInstrument, Mode=TwoWay}"
+                         IsSynchronizedWithCurrentItem="False" AutomationProperties.AutomationId="InstrumentList" AutomationProperties.Name="Instrumentos de la biblioteca">
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitle}" Margin="10,10,0,4" />
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Path=., StringFormat={}{0}}" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type inst:InstrumentListItemViewModel}">
+                            <DockPanel>
+                                <Ellipse DockPanel.Dock="Left" Style="{StaticResource ValidityDot}" />
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Code}" FontWeight="SemiBold" FontSize="14" />
+                                    <TextBlock Text="{Binding Description}" Style="{StaticResource Style.Text.Caption}" FontSize="12.5" TextTrimming="CharacterEllipsis"
+                                               TextWrapping="NoWrap" ToolTip="{Binding Description}" Margin="0,1,0,0" />
+                                    <TextBlock Text="{Binding ValidityText}" Style="{StaticResource ValidityCaption}" Margin="0,1,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+        </DockPanel>
+
+        <!-- ===================== Editor ===================== -->
+        <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Style.Card}" Padding="20,14,8,8">
+            <Grid>
+                <DockPanel Visibility="{Binding HasEditor, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <!-- Cabecera del editor: título, tipo, estado de la copia y eliminar -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,12,8">
+                        <Button DockPanel.Dock="Right" Content="Eliminar instrumento" Style="{StaticResource ToolDangerButton}" Command="{Binding DeleteInstrumentCommand}"
+                                behaviors:FieldAssist.Icon="{StaticResource Icon.Delete}" AutomationProperties.AutomationId="DeleteInstrumentButton"
+                                ToolTip="Quitar este instrumento de la biblioteca (pide confirmación y queda en la auditoría)" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Editor.Title}" Style="{StaticResource Style.Text.Subtitle}" FontSize="18" VerticalAlignment="Center"
+                                       AutomationProperties.AutomationId="EditorTitle" />
+                            <Border Style="{StaticResource Style.Chip}" Margin="12,0,0,0" Background="{StaticResource Brush.InfoSoft}" BorderBrush="{StaticResource Brush.InfoBorder}"
+                                    Visibility="{Binding Editor.IsNew, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="Nuevo" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.PrimaryBright}" />
+                            </Border>
+                            <Border Style="{StaticResource Style.Chip}" Margin="8,0,0,0" Background="{StaticResource Brush.WarningSoft}" BorderBrush="{StaticResource Brush.WarningBorder}"
+                                    Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                    AutomationProperties.Name="Este instrumento tiene cambios sin guardar">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="12" Height="12" Stretch="Uniform" Data="{StaticResource Icon.Pencil}" Fill="{StaticResource Brush.Warning}" Margin="0,0,6,0" />
+                                    <TextBlock Text="Cambios sin guardar" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </DockPanel>
+                    <ScrollViewer x:Name="EditorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <!-- Al cambiar de instrumento el editor vuelve arriba (solo visual: OnEditorChanged en el code-behind). -->
+                        <ContentControl Content="{Binding Editor, NotifyOnTargetUpdated=True}" Binding.TargetUpdated="OnEditorChanged"
+                                        Focusable="False" IsTabStop="False" Margin="0,0,14,12" />
+                    </ScrollViewer>
+                </DockPanel>
+
+                <!-- Estado vacío -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360"
+                            Visibility="{Binding HasEditor, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                    <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Tune}" Width="40" Height="40" Fill="{StaticResource Brush.TextSubtle}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Elige un instrumento de la lista o crea uno nuevo." Style="{StaticResource Style.Text.Lead}" TextAlignment="Center" Margin="0,12,0,0" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ===================== Problemas, estado y acciones (siempre visibles) ===================== -->
+        <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,12,0,0">
+            <!-- Con muchos problemas la lista se desplaza: nunca empuja la barra de acciones fuera de la ventana. -->
+            <ScrollViewer MaxHeight="112" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <ItemsControl ItemsSource="{Binding ValidationProblems}" Style="{StaticResource Style.ErrorList}" Margin="0,0,0,10"
+                              AutomationProperties.Name="Por qué no se guardó" />
+            </ScrollViewer>
+            <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8" Background="Transparent"
+                         Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            <!-- Estado en su propia línea: en ventanas estrechas no compite por ancho con los botones. -->
+            <DockPanel LastChildFill="True">
+                <Border DockPanel.Dock="Left" Style="{StaticResource Style.Chip}" Background="{StaticResource Brush.WarningSoft}" BorderBrush="{StaticResource Brush.WarningBorder}"
+                        Margin="0,0,12,10" VerticalAlignment="Top"
+                        Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        AutomationProperties.AutomationId="UnsavedChangesIndicator" AutomationProperties.Name="Hay cambios sin guardar">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="8" Height="8" Fill="{StaticResource Brush.Warning}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <TextBlock Text="Cambios sin guardar" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" />
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextMuted}" Margin="0,0,0,10"
+                           Visibility="{Binding StatusText, Converter={StaticResource NullToCollapsedConverter}}"
+                           AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="LibraryStatus" />
+            </DockPanel>
+            <Border Height="1" Background="{StaticResource Brush.Border}" Margin="0,0,0,12" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" MinWidth="16" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <!-- Acción sobre toda la biblioteca: separada de las acciones del instrumento abierto. -->
+                <Button Grid.Column="0" Content="Restaurar copia anterior…" Style="{StaticResource Style.Button.Secondary}" Command="{Binding RestoreBackupCommand}"
+                        behaviors:FieldAssist.Icon="{StaticResource Icon.History}" AutomationProperties.AutomationId="RestoreBackupButton"
+                        AutomationProperties.Name="Restaurar copia anterior de la biblioteca"
+                        ToolTip="Ver las copias de respaldo de la biblioteca (fecha, usuario y cambios) y restaurar una (pide confirmación y tu firma)" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button Content="Descartar cambios" Style="{StaticResource Style.Button.Secondary}" Command="{Binding DiscardCommand}"
+                            behaviors:FieldAssist.Icon="{StaticResource Icon.Undo}" AutomationProperties.AutomationId="DiscardChangesButton"
+                            ToolTip="Volver a los valores guardados de este instrumento" />
+                    <Button Content="Cerrar" IsCancel="True" Style="{StaticResource Style.Button.Secondary}" Command="{Binding CloseCommand}" MinWidth="100" Margin="10,0,0,0" />
+                    <Button Content="Guardar" Style="{StaticResource Style.Button.Primary}" Command="{Binding SaveCommand}" MinWidth="120" Margin="10,0,0,0"
+                            behaviors:FieldAssist.Icon="{StaticResource Icon.Save}" AutomationProperties.AutomationId="SaveInstrumentButton"
+                            ToolTip="Guardar la biblioteca (Ctrl+S)" AutomationProperties.AcceleratorKey="Ctrl+S" />
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </Grid>
+</Window>

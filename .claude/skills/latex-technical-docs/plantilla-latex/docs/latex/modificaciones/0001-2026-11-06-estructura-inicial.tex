@@ -1,0 +1,81 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+% =====================================================================
+%  PLANTILLA DE MODIFICACIÓN. Copiar como NNNN-AAAA-MM-DD-titulo-corto.tex
+%  Compila sola:  latexmk -pdf modificaciones/NNNN-...tex
+%  Todo lo que no se sepa con certeza va con \pendiente{...}; nunca se inventa.
+% =====================================================================
+\modificacion{0001}{Estructura inicial de la solución}
+\label{mod:0001}
+
+\fichamodificacion{0001}{0.1.0}{2026-11-06}{Equipo de desarrollo}{\Agregado}{\pendiente{n.º}}{main / abc1234}
+
+\section{Resumen}
+% 2-4 frases para alguien no técnico: qué cambió y por qué importa.
+Se crea la solución con cuatro proyectos por capas y la ventana principal vacía, como base para las siguientes funcionalidades.
+
+\section{Cambios}
+% Categorías de Keep a Changelog. Borra las que no apliquen.
+\begin{itemize}[label={}]
+  \item \Agregado{} Solución \codigo{MiApp.sln} con los proyectos \codigo{Domain}, \codigo{Application}, \codigo{Infrastructure} y \codigo{Wpf}.
+  \item \Agregado{} Composición con \codigo{Microsoft.Extensions.Hosting} en \codigo{App.xaml.cs}.
+  % \item \Cambiado{} ...   \item \Obsoleto{} ...   \item \Eliminado{} ...
+  % \item \Corregido{} ...  \item \Seguridad{} ...
+\end{itemize}
+
+\section{Archivos afectados}
+\begin{archivos}
+\archivo{A}{MiApp.sln}{Solución con los cuatro proyectos y las pruebas.}
+\archivo{A}{src/MiApp.Wpf/App.xaml.cs}{Arranque: construye el host y registra servicios.}
+\archivo{A}{Directory.Build.props}{Nullable, advertencias como errores y XML docs para todos los proyectos.}
+\end{archivos}
+
+\section{Impacto en la estructura}
+% Qué proyectos, capas o dependencias cambian. Si cambia un diagrama C4, inclúyelo aquí
+% y actualiza también el capítulo correspondiente (el documento vivo).
+Se establece la estructura descrita en el capítulo~\ref{cap:estructura}.
+\textbf{Capítulos actualizados:} \ref{cap:contexto}, \ref{cap:estructura}.
+
+\section{Funcionamiento}
+% Cómo se comporta el sistema tras el cambio: flujo o secuencia del escenario afectado.
+Al iniciar, \codigo{App.OnStartup} construye el host, resuelve \codigo{MainWindow} y la muestra (ver capítulo~\ref{cap:funcionamiento}).
+
+\section{Código documentado}
+% API pública nueva o cambiada (tipos, miembros, firmas) y fragmentos clave comentados.
+% Máximo ~30 líneas por listado. Enlaza a la referencia completa del capítulo 12.
+\begin{lstlisting}[language=CSharpModerno,caption={Composición en \codigo{App.xaml.cs}.}]
+protected override async void OnStartup(StartupEventArgs e)
+{
+    // El host centraliza DI, configuración y logging.
+    _host = Host.CreateDefaultBuilder()
+        .ConfigureServices(services => services.AddSingleton<MainWindow>())
+        .Build();
+    await _host.StartAsync();
+    _host.Services.GetRequiredService<MainWindow>().Show();
+}
+\end{lstlisting}
+
+\section{Decisiones}
+ADR-0001 (sección~\ref{adr:0001}): arquitectura por capas con MVVM.
+
+\section{Pruebas y verificación}
+% Copia los resultados REALES que te pasaron o que obtuviste. Si no se ejecutó, dilo.
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule \textbf{Verificación} & \textbf{Resultado} & \textbf{Detalle} \\ \midrule
+\codigo{dotnet build} & \pendiente{} & \\
+\codigo{dotnet test} & \pendiente{} & \\
+\bottomrule
+\end{tabularx}
+
+\section{Seguridad}
+Sin cambios relevantes para la seguridad.
+
+\section{Compatibilidad y migración}
+% Cambios incompatibles (versión MAYOR), migraciones de datos o configuración nueva.
+No aplica: primera versión.
+
+\section{Pendientes y riesgos}
+\begin{itemize}
+  \item \pendiente{}
+\end{itemize}
+\end{document}

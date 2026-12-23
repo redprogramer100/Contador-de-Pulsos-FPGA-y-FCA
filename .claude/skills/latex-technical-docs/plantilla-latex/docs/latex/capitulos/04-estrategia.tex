@@ -1,0 +1,14 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+\chapter{Estrategia de solución}
+% arc42 §4. Las decisiones fundamentales en pocas líneas, con enlace al ADR que las justifica.
+
+\begin{tabularx}{\linewidth}{@{}l X l@{}}
+\toprule \textbf{Objetivo} & \textbf{Enfoque} & \textbf{ADR} \\ \midrule
+Mantenibilidad & Arquitectura por capas (Domain, Application, Infrastructure, Wpf) y SOLID. & ADR-0001 \\
+Separar UI y lógica & MVVM: la vista solo enlaza; los ViewModels no referencian \codigo{System.Windows}. & ADR-0001 \\
+Testabilidad & Dependencias por interfaz inyectadas en el constructor. & ADR-0001 \\
+\bottomrule
+\end{tabularx}
+
+\end{document}

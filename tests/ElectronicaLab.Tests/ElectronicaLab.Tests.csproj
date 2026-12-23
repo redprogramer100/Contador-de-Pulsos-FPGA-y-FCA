@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- net8.0-windows para poder probar ViewModels (Desktop) e Infrastructure (DPAPI). -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ElectronicaLab.Domain\ElectronicaLab.Domain.csproj" />
+    <ProjectReference Include="..\..\src\ElectronicaLab.Application\ElectronicaLab.Application.csproj" />
+    <ProjectReference Include="..\..\src\ElectronicaLab.Infrastructure\ElectronicaLab.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\ElectronicaLab.Desktop\ElectronicaLab.Desktop.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Borradores reales del formato 1 (una sola serie), generados con el código anterior a los varios puntos de caudal. -->
+    <None Update="Series\Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="NSubstitute" />
+  </ItemGroup>
+</Project>

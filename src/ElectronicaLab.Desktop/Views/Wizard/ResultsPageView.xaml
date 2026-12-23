@@ -1,0 +1,274 @@
+<UserControl x:Class="ElectronicaLab.Desktop.Views.Wizard.ResultsPageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:wizard="clr-namespace:ElectronicaLab.Desktop.ViewModels.Wizard"
+             xmlns:behaviors="clr-namespace:ElectronicaLab.Desktop.Behaviors"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=wizard:ResultsPageViewModel, IsDesignTimeCreatable=False}"
+             d:DesignWidth="1100" d:DesignHeight="700">
+    <!--
+        Página 2: patrón de la biblioteca (MFp(Q)), tabla resumen por punto de caudal (se elige el punto en ella) y, del
+        punto elegido, el resultado y, a elegir, sus filas o los avisos del motor. Error = (1 − MF)·100.
+        Pensada para 1366×768: el patrón va en una sola línea, el resumen tiene altura acotada (desplaza con más de 4 puntos)
+        y filas/avisos comparten el espacio restante (conmutador), para que ninguna tabla quede sin sitio.
+        Contrato de enlaces: docs/plan/varios-caudales.md.
+    -->
+    <UserControl.Resources>
+        <behaviors:BindingProxy x:Key="PageProxy" Data="{Binding}" />
+
+        <Style x:Key="KpiValue" TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Value}">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+
+        <Style x:Key="KpiCard" TargetType="Border" BasedOn="{StaticResource Style.Card}">
+            <Setter Property="Padding" Value="14,10" />
+        </Style>
+
+        <!-- Visible solo con varios puntos (con uno solo, el resumen repetiría el detalle). -->
+        <Style x:Key="MultiPointOnly" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasMultiplePoints}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="120" />
+        </Grid.RowDefinitions>
+
+        <!-- ===================== Patrón (común a todos los puntos) ===================== -->
+        <Border Grid.Row="0" Style="{StaticResource Style.Card}" Padding="16,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0" MaxWidth="230">
+                    <TextBlock Text="PATRÓN DE LA BIBLIOTECA" Style="{StaticResource Style.Text.Overline}" />
+                    <TextBlock Text="{Binding MethodText}" Style="{StaticResource Style.Text.Caption}" Margin="0,2,0,0" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Standards}" SelectedItem="{Binding SelectedStandard}" DisplayMemberPath="Display"
+                          MaxWidth="640" HorizontalAlignment="Left" MinWidth="420" VerticalAlignment="Center"
+                          ToolTip="Patrón común a todos los puntos de caudal: su curva MFp(Q) se evalúa en el caudal de cada punto"
+                          AutomationProperties.AutomationId="StandardSelector" AutomationProperties.Name="Patrón de la biblioteca" />
+                <ContentControl Grid.Column="2" Style="{StaticResource Style.Callout.Warning}" VerticalAlignment="Center" MaxWidth="330" Margin="16,0,0,0" Padding="10,6"
+                                Content="Certificado del patrón vencido: el resultado sirve solo como referencia."
+                                Visibility="{Binding IsStandardExpired, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            </Grid>
+        </Border>
+
+        <!-- ===================== Resumen por punto de caudal ===================== -->
+        <!-- Al elegir un renglón se muestra su detalle abajo (y en el paso 3: la selección es compartida). -->
+        <StackPanel Grid.Row="1" Margin="0,12,0,0" Style="{StaticResource MultiPointOnly}">
+            <DockPanel Margin="2,0,2,6">
+                <TextBlock DockPanel.Dock="Right" Text="Elige un punto (clic o flechas ↑ ↓) para ver su detalle" Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Bottom" />
+                <TextBlock Text="RESUMEN POR PUNTO DE CAUDAL" Style="{StaticResource Style.Text.Overline}" VerticalAlignment="Bottom" />
+            </DockPanel>
+            <!-- Anchos fijos y una última columna * con mínimo: no se colapsan al medir con ancho infinito (render fuera de ventana) -->
+            <DataGrid ItemsSource="{Binding PointSummaries}" SelectedIndex="{Binding SelectedPointIndex, Mode=TwoWay}" IsReadOnly="True" SelectionMode="Single"
+                      RowStyle="{StaticResource Style.DataGridRow.PointSummary}" MinRowHeight="30" MaxHeight="170"
+                      AutomationProperties.AutomationId="PointSummaryGrid" AutomationProperties.Name="Resumen por punto de caudal"
+                      AutomationProperties.HelpText="Un renglón por punto. El renglón elegido es el punto que se muestra en el detalle.">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Punto" Width="86" CellTemplate="{StaticResource Template.PointSummary.NumberCell}" />
+                    <DataGridTextColumn Header="Caudal IBP [L/min]" Binding="{Binding Flow, StringFormat=N2}" Width="96" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="Filas" Binding="{Binding RowCount}" Width="54" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="MF" Binding="{Binding MeterFactor, StringFormat=0.00000}" Width="88" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="U(MF)" Binding="{Binding MeterFactorUncertainty, StringFormat=0.00000}" Width="84" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="Error E [%]" Binding="{Binding ErrorPercent, StringFormat=+0.000;-0.000;0.000}" Width="84" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="U(E) [%]" Binding="{Binding ErrorUncertaintyPercentPoints, StringFormat=0.000}" Width="78" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="KF corregido [pulsos/L]" Binding="{Binding CorrectedKFactor, StringFormat=0.0000}" Width="108" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="U [%]" Binding="{Binding UncertaintyPercent, StringFormat=0.000}" Width="70" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTemplateColumn Header="Estado" Width="*" MinWidth="150" CellTemplate="{StaticResource Template.PointSummary.StatusCell}" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </StackPanel>
+
+        <!-- ===================== Detalle del punto elegido ===================== -->
+        <DockPanel Grid.Row="2" Margin="0,12,0,8">
+            <!-- Conmutador de vista (solo presentación): filas del punto o avisos del motor -->
+            <Border DockPanel.Dock="Right" Style="{StaticResource Style.Segmented}" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="RowsView" GroupName="ResultsDetailView" IsChecked="True" Style="{StaticResource Style.RadioButton.Segment}" Padding="12,4"
+                                 behaviors:FieldAssist.Icon="{StaticResource Icon.Pulse}" AutomationProperties.AutomationId="ResultsRowsView">
+                        <TextBlock><Run Text="Filas del punto (" /><Run Text="{Binding RowResults.Count, Mode=OneWay}" /><Run Text=")" /></TextBlock>
+                    </RadioButton>
+                    <RadioButton x:Name="WarningsView" GroupName="ResultsDetailView" Padding="12,4" behaviors:FieldAssist.Icon="{StaticResource Icon.Alert}"
+                                 AutomationProperties.AutomationId="ResultsWarningsView"
+                                 Visibility="{Binding HasWarnings, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <RadioButton.Style>
+                            <Style TargetType="RadioButton" BasedOn="{StaticResource Style.RadioButton.Segment}">
+                                <Setter Property="Foreground" Value="{StaticResource Brush.Warning}" />
+                            </Style>
+                        </RadioButton.Style>
+                        <TextBlock><Run Text="Avisos (" /><Run Text="{Binding Warnings.Count, Mode=OneWay}" /><Run Text=")" /></TextBlock>
+                    </RadioButton>
+                </StackPanel>
+            </Border>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="3" Height="22" CornerRadius="2" Background="{StaticResource Brush.Accent}" Margin="0,0,10,0" />
+                <TextBlock Text="DETALLE DEL" Style="{StaticResource Style.Text.Overline}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <Border Style="{StaticResource Style.Chip.SelectedPoint}">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Style.Icon.Stroke}" Data="{StaticResource Icon.Wave}" Width="14" Height="14" Stroke="{StaticResource Brush.AccentBright}" Margin="0,0,7,0" />
+                        <TextBlock Text="{Binding SelectedPointTitle}" FontWeight="SemiBold" AutomationProperties.AutomationId="SelectedPointTitle"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Resultado del punto y resumen de las filas -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="1.5*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Style="{StaticResource KpiCard}" Margin="0,0,8,0" ToolTip="Calculado con los promedios de las filas, como la planilla">
+                <StackPanel>
+                    <TextBlock Text="FACTOR DEL MEDIDOR (MF)" Style="{StaticResource Style.Text.Overline}" />
+                    <TextBlock Style="{StaticResource KpiValue}" AutomationProperties.AutomationId="PointMeterFactor"
+                               Text="{Binding Outcome.MeterFactor, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.00000'}" />
+                    <TextBlock Text="Promedio de las filas" Style="{StaticResource Style.Text.Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource KpiCard}" Margin="8,0">
+                <StackPanel>
+                    <TextBlock Text="ERROR" Style="{StaticResource Style.Text.Overline}" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource KpiValue}" AutomationProperties.AutomationId="PointError"
+                                   Text="{Binding Outcome.ErrorPercent, Converter={StaticResource NullableNumberConverter}, ConverterParameter='+0.000;-0.000;0.000'}" />
+                        <TextBlock Text="%" Style="{StaticResource Style.Text.Unit}" FontSize="16" Margin="6,0,0,3" />
+                    </StackPanel>
+                    <TextBlock Text="E = (1 − MF)·100" Style="{StaticResource Style.Text.Caption}" TextWrapping="NoWrap" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource KpiCard}" Margin="8,0">
+                <StackPanel>
+                    <TextBlock Text="KF CORREGIDO DEL IBP" Style="{StaticResource Style.Text.Overline}" />
+                    <TextBlock Style="{StaticResource KpiValue}" AutomationProperties.AutomationId="PointKFactor"
+                               Text="{Binding Outcome.CorrectedKFactor, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.0000'}" />
+                    <TextBlock Text="pulsos/L · KFm / MF" Style="{StaticResource Style.Text.Caption}" TextWrapping="NoWrap" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="3" Style="{StaticResource KpiCard}" Margin="8,0,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="RESUMEN DE LAS FILAS" Style="{StaticResource Style.Text.Overline}" Margin="0,0,8,2" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="Media" Style="{StaticResource Style.Text.Caption}" TextAlignment="Right" Width="80" />
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Desv. est." Style="{StaticResource Style.Text.Caption}" TextAlignment="Right" Width="80" ToolTip="Desviación estándar de las filas" />
+                    <TextBlock Grid.Row="1" Text="MF" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Style.Text.Cell.Number}" Text="{Binding Outcome.Statistics.MeanMeterFactor, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.00000'}" />
+                    <TextBlock Grid.Row="1" Grid.Column="2" Style="{StaticResource Style.Text.Cell.Number}" Text="{Binding Outcome.Statistics.StdMeterFactor, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.00000'}" />
+                    <TextBlock Grid.Row="2" Text="Error [%]" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Style.Text.Cell.Number}" Text="{Binding Outcome.Statistics.MeanErrorPercent, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.000'}" />
+                    <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource Style.Text.Cell.Number}" Text="{Binding Outcome.Statistics.StdErrorPercent, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.000'}" />
+                    <TextBlock Grid.Row="3" Text="KF corr. [pulsos/L]" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource Style.Text.Cell.Number}" Text="{Binding Outcome.Statistics.MeanCorrectedKFactor, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.0000'}" />
+                    <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource Style.Text.Cell.Number}" Text="{Binding Outcome.Statistics.StdCorrectedKFactor, Converter={StaticResource NullableNumberConverter}, ConverterParameter='0.0000'}" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <ContentControl Grid.Row="4" Style="{StaticResource Style.Callout.Danger}" Content="{Binding ErrorMessage}" Margin="0,12,0,0" />
+
+        <!-- ===================== Filas del punto / avisos del motor ===================== -->
+        <Grid Grid.Row="5" Margin="0,12,0,0">
+            <!-- Resultados por fila. Columnas * con ancho mínimo: no se colapsan y, si no caben, la tabla desplaza en horizontal. -->
+            <DataGrid ItemsSource="{Binding RowResults}" IsReadOnly="True" FrozenColumnCount="1" MinRowHeight="30"
+                      AutomationProperties.AutomationId="ResultsGrid" AutomationProperties.Name="Resultados por fila del punto elegido">
+                <DataGrid.Style>
+                    <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsChecked, ElementName=WarningsView}" Value="True" />
+                                    <Condition Binding="{Binding HasWarnings}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.Style>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="N.º" Binding="{Binding Number}" Width="48" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Binding="{Binding ReferenceFlow, StringFormat=N3}" Width="*" MinWidth="78" ElementStyle="{StaticResource Style.Text.Cell.Number}">
+                        <DataGridTextColumn.Header>
+                            <TextBlock Text="{Binding Data.ReferenceFlowHeader, Source={StaticResource PageProxy}}" TextWrapping="Wrap" TextAlignment="Center" />
+                        </DataGridTextColumn.Header>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="CTL patrón" Binding="{Binding CtlReference, StringFormat=0.000000}" Width="*" MinWidth="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="CTL IBP" Binding="{Binding CtlUnderTest, StringFormat=0.000000}" Width="*" MinWidth="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="CPL patrón" Binding="{Binding CplReference, StringFormat=0.000000}" Width="*" MinWidth="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="CPL IBP" Binding="{Binding CplUnderTest, StringFormat=0.000000}" Width="*" MinWidth="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="Vol. corregido patrón [L]" Binding="{Binding CorrectedReferenceVolume, StringFormat=N4}" Width="*" MinWidth="88" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="Vol. corregido IBP [L]" Binding="{Binding CorrectedUnderTestVolume, StringFormat=N4}" Width="*" MinWidth="88" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="MF" Binding="{Binding MeterFactor, StringFormat=0.00000}" Width="*" MinWidth="72" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="KF corregido [pulsos/L]" Binding="{Binding CorrectedKFactor, StringFormat=0.0000}" Width="*" MinWidth="84" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                    <DataGridTextColumn Header="Error [%]" Binding="{Binding ErrorPercent, StringFormat=+0.000;-0.000;0.000}" Width="*" MinWidth="70" ElementStyle="{StaticResource Style.Text.Cell.Number}" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- Avisos del motor (del punto elegido): lista con desplazamiento propio -->
+            <Border Padding="14,10">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Style.Card.Flat}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsChecked, ElementName=WarningsView}" Value="True" />
+                                    <Condition Binding="{Binding HasWarnings}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Style.Text.Overline}" Foreground="{StaticResource Brush.Warning}" Margin="0,0,0,4">
+                        <Run Text="AVISOS DEL MOTOR ·" /> <Run Text="{Binding SelectedPointTitle, Mode=OneWay}" />
+                    </TextBlock>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <ItemsControl ItemsSource="{Binding Warnings}" AutomationProperties.AutomationId="ResultsWarnings" AutomationProperties.Name="Avisos del motor">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,3">
+                                        <Path DockPanel.Dock="Left" Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Alert}" Width="14" Height="14"
+                                              Fill="{StaticResource Brush.Warning}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

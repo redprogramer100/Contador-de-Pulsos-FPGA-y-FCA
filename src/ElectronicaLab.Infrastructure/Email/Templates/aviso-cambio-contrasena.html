@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!--
+  Plantilla de correo: aviso de cambio de contraseña (Electrónica Lab, diseñador).
+  Sin recursos remotos ni enlaces externos; CSS en línea.
+  Marcadores (valores ya codificados en HTML): {{UserName}}  {{When}}  {{Machine}}
+  PENDIENTE (programador): integrar en SecurityEmailNotifier.QueuePasswordChanged.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Tu contraseña de Electrónica Lab cambió</title>
+</head>
+<body style="margin:0;padding:0;background-color:#EEF3F8;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EEF3F8;">
+  <tr>
+    <td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;background-color:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #D7E1EC;">
+        <tr>
+          <td style="background-color:#1D64D8;background-image:linear-gradient(135deg,#1D64D8 0%,#0B7F74 100%);padding:24px 32px;">
+            <span style="font-family:'Segoe UI',Arial,sans-serif;font-size:22px;font-weight:bold;color:#FFFFFF;">Electrónica</span><span style="font-family:'Segoe UI',Arial,sans-serif;font-size:22px;font-weight:bold;color:#9FF2E6;"> Lab</span>
+            <div style="font-family:'Segoe UI',Arial,sans-serif;font-size:13px;color:#DCEBFA;margin-top:4px;">Aviso de seguridad</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:32px;font-family:'Segoe UI',Arial,sans-serif;color:#0F1E2E;font-size:15px;line-height:22px;">
+            <p style="margin:0 0 16px 0;">Hola {{UserName}}:</p>
+            <p style="margin:0 0 20px 0;">La contraseña de tu cuenta de Electrónica Lab se cambió correctamente.</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#F3F7FB;border:1px solid #D7E1EC;border-radius:10px;">
+              <tr>
+                <td style="padding:14px 18px;font-size:14px;color:#3D5166;width:110px;">Fecha y hora</td>
+                <td style="padding:14px 18px;font-size:14px;font-weight:bold;color:#0F1E2E;">{{When}}</td>
+              </tr>
+              <tr>
+                <td style="padding:0 18px 14px 18px;font-size:14px;color:#3D5166;">Equipo</td>
+                <td style="padding:0 18px 14px 18px;font-size:14px;font-weight:bold;color:#0F1E2E;">{{Machine}}</td>
+              </tr>
+            </table>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:20px;">
+              <tr>
+                <td style="background-color:#FFF6E5;border-left:4px solid #D98A00;border-radius:6px;padding:14px 18px;font-size:14px;color:#5C3D00;">
+                  <strong>¿No fuiste tú?</strong> Avisa al administrador del laboratorio cuanto antes.
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:16px 32px;background-color:#F5F8FB;border-top:1px solid #E1E8F0;font-family:'Segoe UI',Arial,sans-serif;font-size:12px;color:#5A6E82;">
+            Mensaje automático de Electrónica Lab. No respondas a este correo.<br>© 2026 Electrónica Lab
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

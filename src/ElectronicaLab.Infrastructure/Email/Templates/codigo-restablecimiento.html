@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<!--
+  Plantilla de correo: código de restablecimiento de contraseña (Electrónica Lab, diseñador).
+  Sin recursos remotos ni enlaces externos; CSS en línea y tablas para compatibilidad con clientes de correo.
+  Marcadores (sustituir con valores YA codificados en HTML, p. ej. WebUtility.HtmlEncode):
+    {{UserName}}  {{Code}}  {{LifetimeMinutes}}
+  PENDIENTE (programador): SecurityEmailNotifier.QueueResetCode genera hoy el HTML en código; cargar esta plantilla
+  como recurso incrustado y reemplazar los marcadores.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Código para restablecer tu contraseña</title>
+</head>
+<body style="margin:0;padding:0;background-color:#EEF3F8;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EEF3F8;">
+  <tr>
+    <td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;background-color:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #D7E1EC;">
+        <!-- Cabecera de marca -->
+        <tr>
+          <td style="background-color:#1D64D8;background-image:linear-gradient(135deg,#1D64D8 0%,#0B7F74 100%);padding:24px 32px;">
+            <span style="font-family:'Segoe UI',Arial,sans-serif;font-size:22px;font-weight:bold;color:#FFFFFF;">Electrónica</span><span style="font-family:'Segoe UI',Arial,sans-serif;font-size:22px;font-weight:bold;color:#9FF2E6;"> Lab</span>
+            <div style="font-family:'Segoe UI',Arial,sans-serif;font-size:13px;color:#DCEBFA;margin-top:4px;">Sistema de calibración y medición de caudal</div>
+          </td>
+        </tr>
+        <!-- Cuerpo -->
+        <tr>
+          <td style="padding:32px;font-family:'Segoe UI',Arial,sans-serif;color:#0F1E2E;font-size:15px;line-height:22px;">
+            <p style="margin:0 0 16px 0;">Hola {{UserName}}:</p>
+            <p style="margin:0 0 20px 0;">Recibimos una solicitud para restablecer tu contraseña. Escribe este código en la aplicación:</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+              <tr>
+                <td align="center" style="background-color:#EAF6F4;border:1px solid #9ED9D0;border-radius:10px;padding:20px;">
+                  <span style="font-family:Consolas,'Courier New',monospace;font-size:32px;font-weight:bold;letter-spacing:8px;color:#0B5F57;">{{Code}}</span>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:20px 0 0 0;font-size:14px;color:#3D5166;">Vence en <strong>{{LifetimeMinutes}} minutos</strong> y solo se puede usar una vez.</p>
+            <p style="margin:12px 0 0 0;font-size:14px;color:#3D5166;">Si no lo pediste, ignora este mensaje: tu contraseña no ha cambiado. Nunca te pediremos este código por teléfono.</p>
+          </td>
+        </tr>
+        <!-- Pie -->
+        <tr>
+          <td style="padding:16px 32px;background-color:#F5F8FB;border-top:1px solid #E1E8F0;font-family:'Segoe UI',Arial,sans-serif;font-size:12px;color:#5A6E82;">
+            Mensaje automático de Electrónica Lab. No respondas a este correo.<br>© 2026 Electrónica Lab
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

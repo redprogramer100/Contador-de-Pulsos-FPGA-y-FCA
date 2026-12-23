@@ -1,0 +1,31 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+\chapter{Referencia del código}
+\label{cap:referencia}
+% Una sección por proyecto, una subsección por espacio de nombres y una subsubsección por
+% tipo público. Fuente: los comentarios XML (<summary>, <param>, <returns>, <exception>)
+% del código. No copies archivos enteros: describe la responsabilidad, los miembros y un
+% ejemplo de uso corto. Si un miembro público no tiene XML docs, márcalo con \pendiente.
+
+\section{MiApp.Domain}
+\subsection{Espacio de nombres \codigo{MiApp.Domain.Invoices}}
+\subsubsection{Clase \codigo{Invoice}}
+\label{ref:Invoice}
+\textbf{Responsabilidad:} representa una factura y garantiza que su total sea coherente con sus líneas.\\
+\textbf{Archivo:} \ruta{src/MiApp.Domain/Invoices/Invoice.cs}\\
+\textbf{Depende de:} \codigo{InvoiceLine}.
+
+\begin{miembros}
+\miembro{Constante}{DefaultTaxRate}{decimal}{IVA por defecto (16\,\%).}
+\miembro{Propiedad}{Lines}{IReadOnlyList<InvoiceLine>}{Líneas de solo lectura.}
+\miembro{Método}{AddLine(InvoiceLine line)}{void}{Agrega una línea. Lanza \codigo{ArgumentNullException} si es \codigo{null}.}
+\miembro{Método}{CalculateTotal()}{decimal}{Total con impuestos, redondeo bancario a 2 decimales.}
+\end{miembros}
+
+\begin{lstlisting}[language=CSharpModerno,caption={Uso de \codigo{Invoice}.}]
+var invoice = new Invoice();
+invoice.AddLine(new InvoiceLine("Teclado", quantity: 1, unitPrice: 100m));
+decimal total = invoice.CalculateTotal(); // 116.00 (incluye IVA)
+\end{lstlisting}
+
+\end{document}

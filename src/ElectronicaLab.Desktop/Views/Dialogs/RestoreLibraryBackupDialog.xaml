@@ -1,0 +1,253 @@
+<Window x:Class="ElectronicaLab.Desktop.Views.Dialogs.RestoreLibraryBackupDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:inst="clr-namespace:ElectronicaLab.Desktop.ViewModels.Instruments"
+        xmlns:behaviors="clr-namespace:ElectronicaLab.Desktop.Behaviors"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=inst:RestoreLibraryBackupViewModel, IsDesignTimeCreatable=False}"
+        Title="Electrónica Lab · Restaurar copia anterior" Icon="/Assets/app.ico"
+        Style="{StaticResource Style.Window.Dialog}"
+        Width="820" Height="560" MinWidth="640" MinHeight="420" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        FocusManager.FocusedElement="{Binding ElementName=BackupList}"
+        behaviors:ViewEvents.LoadedCommand="{Binding LoadCommand}">
+    <!--
+        Restaurar copia anterior de la biblioteca de instrumentos (diseñador). Contrato: docs/plan/configuracion-patrones.md §9.
+        Izquierda: línea de tiempo de copias (la más reciente arriba, con etiqueta «Más reciente»): fecha y hora, quién la
+        sustituyó al guardar y tamaño. Estado vacío dentro de la misma tarjeta.
+        Derecha: vista previa (resumen, problemas que impiden restaurar y lista de cambios) y recordatorio de que restaurar
+        también guarda una copia de la biblioteca actual.
+        Abajo (siempre visible): progreso y estado · Cerrar / Restaurar esta copia (primario solo si se puede restaurar; si
+        no, se ve como secundario desactivado). Teclado: foco inicial en la lista (flechas para elegir), Alt+R restaura,
+        Esc cierra. Tamaño acotado al área de trabajo en el code-behind (solo visual).
+    -->
+    <Window.Resources>
+        <Style x:Key="PaneTitle" TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Overline}">
+            <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+            <Setter Property="FontSize" Value="11.5" />
+        </Style>
+
+        <!-- Primario cuando hay una copia restaurable; desactivado se ve como secundario apagado (no parece disponible). -->
+        <Style x:Key="RestoreButton" TargetType="Button" BasedOn="{StaticResource Style.Button.Primary}">
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.BorderStrong}" />
+                    <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Punto de la línea de tiempo: teal en la copia elegida (además de la barra y el fondo de selección). -->
+        <Style x:Key="TimelineDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Height" Value="10" />
+            <Setter Property="Fill" Value="{StaticResource Brush.Surface}" />
+            <Setter Property="Stroke" Value="{StaticResource Brush.TextSubtle}" />
+            <Setter Property="StrokeThickness" Value="2" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,5,0,0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Fill" Value="{StaticResource Brush.Accent}" />
+                    <Setter Property="Stroke" Value="{StaticResource Brush.Accent}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Etiqueta «Más reciente» solo en la primera copia (la lista viene ordenada de la más reciente a la más antigua). -->
+        <Style x:Key="LatestChip" TargetType="Border" BasedOn="{StaticResource Style.Chip}">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Setter Property="Padding" Value="8,1" />
+            <Setter Property="Background" Value="{StaticResource Brush.InfoSoft}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Brush.InfoBorder}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="0">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Línea vertical que une los puntos de la línea de tiempo. -->
+        <Style x:Key="TimelineRail" TargetType="Border">
+            <Setter Property="Width" Value="2" />
+            <Setter Property="Background" Value="{StaticResource Brush.Border}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,17,0,-12" />
+        </Style>
+
+        <!-- Texto del panel derecho cuando no hay vista previa -->
+        <Style x:Key="PreviewPlaceholder" TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Lead}">
+            <Setter Property="Text" Value="Elige una copia de la lista para ver qué cambiaría al restaurarla." />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEmpty}" Value="True">
+                    <Setter Property="Text" Value="Cuando haya copias, aquí verás qué cambiaría al restaurar cada una." />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="28,4,28,22">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" MinWidth="220" MaxWidth="320" />
+            <ColumnDefinition Width="20" />
+            <ColumnDefinition Width="3*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="140" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ===================== Cabecera ===================== -->
+        <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,16">
+            <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource Brush.AccentSoft}"
+                    BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1" VerticalAlignment="Top">
+                <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.History}" Fill="{StaticResource Brush.Accent}" Width="22" Height="22" />
+            </Border>
+            <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Restaurar copia anterior" Style="{StaticResource Style.Text.Title}" FontSize="22" />
+                <TextBlock Style="{StaticResource Style.Text.Lead}" TextWrapping="Wrap" Margin="0,2,0,0"
+                           Text="Antes de cada guardado se hace una copia de la biblioteca (se conservan las 10 últimas). Elige una para ver qué cambiaría." />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- ===================== Copias (línea de tiempo) ===================== -->
+        <DockPanel Grid.Row="1">
+            <Label DockPanel.Dock="Top" Target="{Binding ElementName=BackupList}" Margin="0,0,0,0" Padding="2,0,0,8">
+                <TextBlock Style="{StaticResource PaneTitle}">
+                    <Run Text="COPIAS DE RESPALDO" /><Run Text="{Binding Backups.Count, Mode=OneWay, StringFormat={} ({0})}" />
+                </TextBlock>
+            </Label>
+            <Border Style="{StaticResource Style.Card.Flat}" Padding="6">
+                <Grid>
+                    <ListBox x:Name="BackupList" ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup, Mode=TwoWay}"
+                             IsSynchronizedWithCurrentItem="False" AlternationCount="1000"
+                             AutomationProperties.AutomationId="BackupList" AutomationProperties.Name="Copias de respaldo, de la más reciente a la más antigua">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                <Setter Property="AutomationProperties.Name" Value="{Binding Path=., StringFormat={}{0}}" />
+                                <Setter Property="Padding" Value="10,8,10,8" />
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type inst:LibraryBackupItemViewModel}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="18" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource TimelineRail}" />
+                                    <Ellipse Style="{StaticResource TimelineDot}" />
+                                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource LatestChip}" Margin="8,0,0,0">
+                                                <TextBlock Text="Más reciente" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.PrimaryBright}" />
+                                            </Border>
+                                            <TextBlock Text="{Binding CreatedText}" FontWeight="SemiBold" FontSize="14" FontFamily="{StaticResource Font.Numbers}"
+                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <DockPanel Margin="0,3,0,0">
+                                            <Path DockPanel.Dock="Left" Width="12" Height="12" Stretch="Uniform" Data="{StaticResource Icon.Account}"
+                                                  Fill="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="{Binding ReplacedByText}" Style="{StaticResource Style.Text.Caption}" TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding ReplacedByText}" />
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding SizeText}" Style="{StaticResource Style.Text.Caption}" Margin="18,1,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Estado vacío -->
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16" MaxWidth="240"
+                                Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="BackupListEmpty">
+                        <Border Width="56" Height="56" CornerRadius="28" Background="{StaticResource Brush.SurfaceAlt}" HorizontalAlignment="Center">
+                            <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.History}" Fill="{StaticResource Brush.TextSubtle}" Width="26" Height="26" />
+                        </Border>
+                        <TextBlock Text="No hay copias de respaldo" FontWeight="SemiBold" FontSize="15" TextAlignment="Center" Margin="0,12,0,0" />
+                        <TextBlock Text="Se crea una automáticamente cada vez que guardas la biblioteca." Style="{StaticResource Style.Text.Caption}"
+                                   TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DockPanel>
+
+        <!-- ===================== Vista previa ===================== -->
+        <DockPanel Grid.Row="1" Grid.Column="2">
+            <TextBlock DockPanel.Dock="Top" Text="QUÉ CAMBIARÍA" Style="{StaticResource PaneTitle}" Margin="2,0,0,8" />
+            <Border Style="{StaticResource Style.Card}" Padding="18,14,8,12">
+                <Grid>
+                    <DockPanel Visibility="{Binding HasPreview, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding PreviewSummary}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="15" Margin="0,0,10,8"
+                                   AutomationProperties.AutomationId="RestorePreviewSummary" AutomationProperties.LiveSetting="Polite" />
+                        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding PreviewProblems}" Style="{StaticResource Style.ErrorList}" Margin="0,0,10,10"
+                                      AutomationProperties.Name="Por qué no se puede restaurar" />
+                        <!-- Recordatorio: restaurar se puede deshacer -->
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,10,0">
+                            <Path DockPanel.Dock="Left" Width="14" Height="14" Stretch="Uniform" Data="{StaticResource Icon.Info}" Fill="{StaticResource Brush.PrimaryBright}"
+                                  VerticalAlignment="Top" Margin="0,2,8,0" />
+                            <TextBlock Style="{StaticResource Style.Text.Caption}" TextWrapping="Wrap"
+                                       Text="Antes de restaurar se guarda una copia de la biblioteca actual: podrás volver atrás desde esta misma ventana." />
+                        </DockPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding PreviewChanges}" AutomationProperties.AutomationId="RestorePreviewChanges"
+                                          AutomationProperties.Name="Cambios que se aplicarían" Margin="0,0,10,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Padding="2,5">
+                                            <DockPanel>
+                                                <Ellipse DockPanel.Dock="Left" Width="5" Height="5" Fill="{StaticResource Brush.Accent}" VerticalAlignment="Top" Margin="0,8,10,0" />
+                                                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="13.5" LineHeight="19" />
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <!-- Sin vista previa (sin selección, sin copias o calculando) -->
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="320" Margin="0,0,10,0"
+                                Visibility="{Binding HasPreview, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                        <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Eye}" Fill="{StaticResource Brush.TextSubtle}" Width="32" Height="32"
+                              HorizontalAlignment="Center" />
+                        <TextBlock Style="{StaticResource PreviewPlaceholder}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" />
+                        <!-- Mensaje de error al calcular la vista previa (el ViewModel lo deja en PreviewSummary sin vista previa) -->
+                        <TextBlock Text="{Binding PreviewSummary}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0" Foreground="{StaticResource Brush.Warning}"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   Visibility="{Binding PreviewSummary, Converter={StaticResource NullToCollapsedConverter}}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DockPanel>
+
+        <!-- ===================== Estado y acciones ===================== -->
+        <Grid Grid.Row="2" Grid.ColumnSpan="3" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,6" Background="Transparent"
+                             Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="Trabajando" />
+                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextMuted}"
+                           AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="RestoreStatus" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="Cerrar" IsCancel="True" Style="{StaticResource Style.Button.Secondary}" Command="{Binding CloseCommand}" MinWidth="100"
+                        ToolTip="Cerrar sin restaurar (Esc)" />
+                <Button Content="_Restaurar esta copia" Style="{StaticResource RestoreButton}" Command="{Binding RestoreCommand}" Margin="10,0,0,0" MinWidth="180"
+                        behaviors:FieldAssist.Icon="{StaticResource Icon.History}" AutomationProperties.AutomationId="RestoreBackupConfirmButton"
+                        AutomationProperties.Name="Restaurar esta copia"
+                        ToolTip="Sustituir la biblioteca actual por esta copia (pide confirmación y tu firma)" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

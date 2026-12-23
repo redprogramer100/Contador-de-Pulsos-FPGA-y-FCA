@@ -1,0 +1,143 @@
+<Window x:Class="ElectronicaLab.Desktop.Views.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:ElectronicaLab.Desktop.ViewModels"
+        xmlns:behaviors="clr-namespace:ElectronicaLab.Desktop.Behaviors"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:LoginViewModel, IsDesignTimeCreatable=False}"
+        Title="Electrónica Lab · Iniciar sesión" Icon="/Assets/app.ico"
+        Style="{StaticResource Style.Window.Overlay}"
+        Width="980" Height="620" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        FocusManager.FocusedElement="{Binding ElementName=UserNameBox}">
+    <!--
+        Login (diseñador). Izquierda: foto del banco con velo azul → teal, logo y eslogan.
+        Derecha: formulario con una sola acción principal (Ingresar).
+    -->
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="460" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ===================== Mitad izquierda: marca ===================== -->
+        <Grid Grid.Column="0" ClipToBounds="True">
+            <Image Source="/Assets/flujoliquido.jpg" Stretch="UniformToFill" HorizontalAlignment="Center"
+                   RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Banco de calibración de caudalímetros" />
+            <Border Background="{StaticResource Brush.HeroOverlay}" />
+            <Border Background="{StaticResource Brush.HeroVignette}" />
+
+            <!-- Onda de pulsos decorativa -->
+            <Path Data="M0,60 H40 V20 H80 V60 H120 V20 H160 V60 H200 V20 H240 V60 H280 V20 H320 V60 H360 V20 H400 V60 H460"
+                  Stroke="#336EE7D6" StrokeThickness="2" StrokeLineJoin="Round" VerticalAlignment="Top" Margin="0,250,0,0"
+                  IsHitTestVisible="False" />
+
+            <DockPanel Margin="44,40,44,32">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                    <Image Source="{StaticResource Image.Logo.Mark}" Width="46" Height="46" />
+                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Style.Text.Wordmark}" FontSize="22" Foreground="White">
+                            <Run Text="Electrónica" /><Run Text=" Lab" Foreground="{StaticResource Brush.AccentBright}" />
+                        </TextBlock>
+                        <TextBlock Text="Metrología de caudal" FontSize="12" Foreground="#CCE3EEF8" />
+                    </StackPanel>
+                </StackPanel>
+
+                <TextBlock DockPanel.Dock="Bottom" FontSize="12" Foreground="#B3E3EEF8">
+                    <Run Text="{Binding CopyrightText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding VersionText, Mode=OneWay}" />
+                </TextBlock>
+
+                <StackPanel VerticalAlignment="Bottom" Margin="0,0,0,36">
+                    <Border Style="{StaticResource Style.Chip}" Background="#331CE0C8" BorderBrush="#666EE7D6">
+                        <TextBlock Text="BANCO DE CALIBRACIÓN" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.AccentBright}" />
+                    </Border>
+                    <TextBlock Text="Sistema de calibración y medición de caudal" Margin="0,14,0,0"
+                               FontFamily="{StaticResource Font.Display}" FontSize="31" FontWeight="Bold" LineHeight="38"
+                               Foreground="White" TextWrapping="Wrap" />
+                    <TextBlock Margin="0,12,0,0" FontSize="14" LineHeight="21" Foreground="#E0E3EEF8" TextWrapping="Wrap"
+                               Text="Compara en tiempo real el medidor bajo prueba con el patrón: pulsos, frecuencia, caudal, volumen y error." />
+
+                    <StackPanel Margin="0,22,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Path Style="{StaticResource Style.Icon.Stroke}" Data="{StaticResource Icon.Pulse}" Stroke="{StaticResource Brush.AccentBright}" Width="16" Height="16" />
+                            <TextBlock Text="Pulsos y frecuencia en vivo (FPGA y FCA3100)" Margin="12,0,0,0" FontSize="13" Foreground="#F2FFFFFF" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Gauge}" Fill="{StaticResource Brush.AccentBright}" Width="16" Height="16" />
+                            <TextBlock Text="Error porcentual del IBP al instante" Margin="12,0,0,0" FontSize="13" Foreground="#F2FFFFFF" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Shield}" Fill="{StaticResource Brush.AccentBright}" Width="16" Height="16" />
+                            <TextBlock Text="Accesos protegidos y registro de auditoría" Margin="12,0,0,0" FontSize="13" Foreground="#F2FFFFFF" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
+        </Grid>
+
+        <!-- ===================== Mitad derecha: formulario ===================== -->
+        <Grid Grid.Column="1" Background="{StaticResource Brush.Background}">
+            <Border Background="{StaticResource Brush.Glow}" IsHitTestVisible="False" />
+
+            <StackPanel Width="352" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,24,0,24">
+                <TextBlock Text="Iniciar sesión" Style="{StaticResource Style.Text.Title}" FontSize="28" />
+                <TextBlock Text="Ingresa con tu usuario del laboratorio." Style="{StaticResource Style.Text.Lead}" Margin="0,6,0,0" />
+
+                <Label Content="_Usuario" Target="{Binding ElementName=UserNameBox}" Margin="0,30,0,0" />
+                <TextBox x:Name="UserNameBox" AutomationProperties.AutomationId="UserNameBox" AutomationProperties.Name="Usuario"
+                         behaviors:FieldAssist.Icon="{StaticResource Icon.Account}"
+                         Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" />
+
+                <Label Content="_Contraseña" Target="{Binding ElementName=PasswordBox}" />
+                <PasswordBox x:Name="PasswordBox" AutomationProperties.AutomationId="PasswordBox" AutomationProperties.Name="Contraseña" />
+                <Button Content="¿Olvidaste tu contraseña?" HorizontalAlignment="Right" Margin="0,8,0,0"
+                        Style="{StaticResource Style.Button.Link}" Command="{Binding ForgotPasswordCommand}" />
+
+                <!-- Error de acceso. Si es un bloqueo temporal (IsLockedOut) se muestra en ámbar con candado. -->
+                <ContentControl Content="{Binding ErrorMessage}" Margin="0,14,0,0"
+                                AutomationProperties.LiveSetting="Assertive" AutomationProperties.Name="Mensaje de inicio de sesión">
+                    <ContentControl.Style>
+                        <Style TargetType="ContentControl" BasedOn="{StaticResource Style.Callout.Danger}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLockedOut}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource Brush.WarningSoft}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource Brush.WarningBorder}" />
+                                    <Setter Property="Foreground" Value="{StaticResource Brush.Warning}" />
+                                    <Setter Property="behaviors:FieldAssist.Icon" Value="{StaticResource Icon.Lock}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ContentControl.Style>
+                </ContentControl>
+
+                <Button IsDefault="True" Margin="0,20,0,0" MinHeight="46" HorizontalAlignment="Stretch" FontSize="15"
+                        AutomationProperties.AutomationId="LoginButton"
+                        behaviors:FieldAssist.Icon="{StaticResource Icon.ArrowRight}"
+                        Command="{Binding LoginCommand}"
+                        CommandParameter="{Binding ElementName=PasswordBox, Converter={StaticResource SecretInputsConverter}}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource Style.Button.Primary}">
+                            <Setter Property="Content" Value="Ingresar" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                    <Setter Property="Content" Value="Verificando…" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <ProgressBar IsIndeterminate="True" Height="3" Margin="0,10,0,0" Background="Transparent"
+                             AutomationProperties.Name="Verificando credenciales"
+                             Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+                <TextBlock Margin="0,26,0,0" Style="{StaticResource Style.Text.Caption}" TextAlignment="Center"
+                           Text="¿Aún no tienes cuenta? Pídesela al administrador del laboratorio." />
+            </StackPanel>
+
+            <TextBlock Text="Uso exclusivo del personal autorizado" Style="{StaticResource Style.Text.Caption}"
+                       Foreground="{StaticResource Brush.TextSubtle}"
+                       HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,22" />
+        </Grid>
+    </Grid>
+</Window>
