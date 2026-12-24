@@ -7,15 +7,21 @@ using ElectronicaLab.Infrastructure.Instruments.Serial;
 namespace ElectronicaLab.Infrastructure.Instruments.Fpga;
 
 /// <summary>
-/// Simulador del contador FPGA IBMETRO a nivel de línea serie (firmware v1.2): responde a <c>*IDN?</c>, <c>*RST</c>,
+/// Simulador del contador FPGA IBMETRO a nivel de línea serie (firmware v1.3): responde a <c>*IDN?</c>, <c>*RST</c>,
 /// <c>HELP?</c>, <c>STAT?</c>, <c>ALM?</c>, <c>ALM:CLR</c>, <c>START</c>, <c>STOP</c>, <c>CLR</c>, <c>GATE</c> (OK y
 /// <c>!FIN</c> a los T ms con el <see cref="TimeProvider"/>), <c>GATE:DEL/WARN/MAN</c>, <c>COUNT?</c>, <c>FINAL?</c>,
 /// <c>FREQ?</c> (4 líneas sin canal), <c>FREQ:GATE</c>, <c>CH:SRC/EDGE/FILT</c> y <c>CH?</c>.
 /// <para>
 /// Señales: la fuente 1 (BNC1 a 5 V) ve el patrón y la fuente 3 (BNC2 a 5 V) el IBP de <see cref="SimulatedFlowSignal"/>;
-/// las demás fuentes no ven señal. Como al encender la placa CH1 = 0 y CH2 = 2, si la app no envía <c>CH:SRC 1 1</c> y
-/// <c>CH:SRC 2 3</c> no cuenta nada (igual que el equipo real). La base de tiempo tiene un error de
+/// las demás fuentes no ven señal. Como en la placa v1.3, al encender y con <c>*RST</c> queda CH1 = 1, CH2 = 3, CH3 = 6,
+/// CH4 = 10, flanco de subida y <b>filtro 0</b> (el <c>CH:FILT</c> no se guarda). La base de tiempo tiene un error de
 /// <see cref="FrequencyErrorPpm"/> (−16 ppm por defecto): el FPGA ve las frecuencias multiplicadas por (1 + e·10⁻⁶).
+/// </para>
+/// <para>
+/// Filtro de ruido: un canal cuya señal supera la frecuencia máxima de su filtro (1 / (2·n·10 ns)) no cuenta nada, y los
+/// picos de ruido de <see cref="NoiseGlitchesPerSecond"/> (de <see cref="NoiseGlitchWidthNanoseconds"/> de ancho) solo se
+/// cuentan en los canales cuyo filtro es más corto que el pico. Dos canales en la misma fuente con filtros distintos
+/// cuentan lo mismo si no hay ruido (prueba «Probar filtro»). <c>FREQ?</c> mide solo la señal, sin los picos.
 /// </para>
 /// Fallos inyectables: sin respuesta, selector en MANUAL (<see cref="SetMode"/>), alarmas (<see cref="RaiseAlarm"/>),
 /// puerto perdido, <c>!FIN</c> perdido y latencia de respuesta. Solo para pruebas y para <c>Fpga:Simulate = true</c>.
@@ -71,6 +77,12 @@ public sealed class SimulatedFpgaTransport : ISerialLineTransport
     /// <summary>Error de la base de tiempo [ppm]: el FPGA mide f·(1 + e·10⁻⁶). La guía midió unos −16 ppm.</summary>
     public double FrequencyErrorPpm { get; set; } = -16;
 
+    /// <summary>Picos de ruido por segundo en las fuentes 1 y 3 (0 = señal limpia, por defecto).</summary>
+    public double NoiseGlitchesPerSecond { get; set; }
+
+    /// <summary>Ancho de los picos de ruido [ns]: un filtro de al menos este ancho los quita (100 ns por defecto).</summary>
+    public int NoiseGlitchWidthNanoseconds { get; set; } = 100;
+
     /// <summary>Latencia de cada respuesta (el equipo real tarda 50–70 ms). 0 = inmediata.</summary>
     public TimeSpan ResponseLatency { get; set; }
 
@@ -124,6 +136,17 @@ public sealed class SimulatedFpgaTransport : ISerialLineTransport
         }
     }
 
+    /// <summary>Filtro de ruido configurado en un canal (1..4) [ciclos de 10 ns].</summary>
+    /// <param name="channel">Canal.</param>
+    /// <returns>Ciclos.</returns>
+    public int FilterOf(int channel)
+    {
+        lock (_sync)
+        {
+            return _filters[channel - 1];
+        }
+    }
+
     /// <summary>Simula que alguien mueve el selector AUTO/MAN: envía <c>!MODO</c>. La compuerta en curso sigue contando.</summary>
     /// <param name="mode">Nuevo modo.</param>
     public void SetMode(FpgaMode mode)
@@ -162,7 +185,7 @@ public sealed class SimulatedFpgaTransport : ISerialLineTransport
         }
     }
 
-    /// <summary>Simula un apagado y encendido de la placa (vuelve la configuración por defecto: CH1 = 0, CH2 = 2).</summary>
+    /// <summary>Simula un apagado y encendido de la placa (vuelve la configuración de encendido v1.3: CH1 = 1, CH2 = 3, filtro 0).</summary>
     public void PowerCycle()
     {
         lock (_sync)
@@ -267,8 +290,9 @@ public sealed class SimulatedFpgaTransport : ISerialLineTransport
 
     private void ResetConfiguration()
     {
-        // Valores de encendido del firmware: CH1=0, CH2=2, CH3=6, CH4=10, flanco de subida, sin filtro, ventana 1 s.
-        int[] defaults = [0, 2, 6, 10];
+        // Valores de encendido y de *RST del firmware v1.3: CH1=1 (BNC1 5 V), CH2=3 (BNC2 5 V), CH3=6, CH4=10, flanco de
+        // subida, filtro 0 (no se guarda) y ventana 1 s. Hasta la v1.2 eran CH1=0 y CH2=2 (rutas de 3,3 V).
+        int[] defaults = [FpgaBoardDescriptions.FirmwareDefaultChannel1Source, FpgaBoardDescriptions.FirmwareDefaultChannel2Source, 6, 10];
         for (int i = 0; i < FpgaProtocol.ChannelCount; i++)
         {
             _sources[i] = defaults[i];
@@ -594,6 +618,13 @@ public sealed class SimulatedFpgaTransport : ISerialLineTransport
             3 => _signal.UnderTestHz,
             _ => 0,
         };
+
+        // Por encima de la frecuencia máxima del filtro, los pulsos son más cortos que el filtro y no pasa ninguno.
+        if (hz > FpgaNoiseFilter.MaxFrequencyHz(_filters[channel - 1]))
+        {
+            hz = 0;
+        }
+
         double edges = _edges[channel - 1] switch
         {
             FpgaEdge.Rising or FpgaEdge.Falling => 1,
@@ -603,7 +634,14 @@ public sealed class SimulatedFpgaTransport : ISerialLineTransport
         return hz * edges * (1 + (FrequencyErrorPpm * 1e-6));
     }
 
-    private long PulsesIn(int channel, decimal seconds) => (long)Math.Floor(SignalHz(channel) * (double)seconds);
+    private long PulsesIn(int channel, decimal seconds) => (long)Math.Floor((SignalHz(channel) + GlitchHz(channel)) * (double)seconds);
+
+    // Picos de ruido que cruzan el umbral: solo en las fuentes con señal y solo si el filtro es más corto que el pico.
+    private double GlitchHz(int channel) =>
+        _sources[channel - 1] is 1 or 3 && _edges[channel - 1] != FpgaEdge.Off
+            && FpgaNoiseFilter.ToNanoseconds(_filters[channel - 1]) < NoiseGlitchWidthNanoseconds
+            ? NoiseGlitchesPerSecond
+            : 0;
 
     private string CountLine(string prefix, decimal seconds, bool live, string[] args)
     {

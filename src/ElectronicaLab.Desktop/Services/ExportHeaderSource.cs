@@ -13,7 +13,7 @@ public interface IExportHeaderSource
     /// <returns>Cabecera.</returns>
     ExportHeader Create();
 
-    /// <summary>Datos de cada contador de la calibración (identidad, simulador y factor ppm del FPGA).</summary>
+    /// <summary>Datos de cada contador de la calibración (identidad, simulador, factor ppm y configuración aplicada del FPGA).</summary>
     /// <param name="calibration">Calibración que se exporta.</param>
     /// <returns>Un elemento por contador de la selección, en orden FCA3100, FPGA.</returns>
     IReadOnlyList<CounterExportInfo> CreateCounters(CalibrationDocument calibration);
@@ -59,7 +59,12 @@ public sealed class ExportHeaderSource : IExportHeaderSource
         ArgumentNullException.ThrowIfNull(calibration);
         return calibration.SelectedCounters.Select(counter => counter == CounterKind.Fca3100
                 ? new CounterExportInfo(counter, Describe(_client.Identity), _client.IsSimulated, null)
-                : new CounterExportInfo(counter, Describe(_fpgaClient?.Identity), _fpgaClient?.IsSimulated ?? false, FpgaPpm(calibration)))
+                : new CounterExportInfo(
+                    counter,
+                    Describe(_fpgaClient?.Identity),
+                    _fpgaClient?.IsSimulated ?? false,
+                    FpgaPpm(calibration),
+                    _fpgaClient?.AppliedSettings is { } applied ? FpgaMeasurementTrace.From(applied) : null))
             .ToList();
     }
 

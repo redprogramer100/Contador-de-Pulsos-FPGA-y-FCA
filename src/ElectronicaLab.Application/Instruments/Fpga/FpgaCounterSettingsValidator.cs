@@ -12,7 +12,7 @@ public sealed record FpgaSettingsValidationResult(IReadOnlyList<string> Errors, 
 }
 
 /// <summary>
-/// Validación de la configuración del contador FPGA antes de enviar nada (rangos de la guía del firmware v1.2 §3.3–§3.4).
+/// Validación de la configuración del contador FPGA antes de enviar nada (rangos de la guía del firmware v1.3 §3.3–§3.5).
 /// </summary>
 public static class FpgaCounterSettingsValidator
 {
@@ -99,7 +99,7 @@ public static class FpgaCounterSettingsValidator
 
         if (channel.FilterCycles is < 0 or > MaxFilterCycles)
         {
-            errors.Add($"Canal del {role}: el filtro antirrebote debe estar entre 0 y 255 ciclos de 10 ns.");
+            errors.Add($"Canal del {role}: el filtro de ruido debe estar entre 0 y 2550 ns (0 a 255 ciclos de 10 ns).");
         }
 
         if (string.IsNullOrWhiteSpace(channel.Role))

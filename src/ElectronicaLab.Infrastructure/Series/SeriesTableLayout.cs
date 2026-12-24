@@ -1,5 +1,6 @@
 using System.Globalization;
 using ElectronicaLab.Application.Instruments.Counters;
+using ElectronicaLab.Application.Instruments.Fpga;
 using ElectronicaLab.Application.Series;
 
 namespace ElectronicaLab.Infrastructure.Series;
@@ -127,6 +128,18 @@ internal static class SeriesTableLayout
         ];
     }
 
+    /// <summary>Clave de los metadatos: filtro de ruido del canal del patrón del FPGA [ns].</summary>
+    public const string FpgaReferenceFilterKey = "Filtro de ruido del FPGA, patrón [ns]";
+
+    /// <summary>Clave de los metadatos: filtro de ruido del canal del IBP del FPGA [ns].</summary>
+    public const string FpgaUnderTestFilterKey = "Filtro de ruido del FPGA, IBP [ns]";
+
+    /// <summary>Clave de los metadatos: canal, fuente y flanco del patrón en el FPGA.</summary>
+    public const string FpgaReferenceInputKey = "Entrada del FPGA, patrón";
+
+    /// <summary>Clave de los metadatos: canal, fuente y flanco del IBP en el FPGA.</summary>
+    public const string FpgaUnderTestInputKey = "Entrada del FPGA, IBP";
+
     /// <summary>
     /// Líneas de cabecera comunes a toda la calibración (clave, valor). Con un solo FCA3100 son las de siempre; con el FPGA
     /// se añade su factor de corrección y, con «Ambos», la identidad del segundo contador. «Equipo» es el primer contador.
@@ -163,9 +176,48 @@ internal static class SeriesTableLayout
         if (selected.Contains(CounterKind.Fpga))
         {
             lines.Add(("Corrección de base de tiempo del FPGA [ppm]", FpgaCorrectionText(calibration, counters)));
+
+            // Trazabilidad del filtro de ruido y de la entrada (al final del bloque: no se mueve ninguna línea anterior).
+            IReadOnlyList<FpgaMeasurementTrace> traces = FpgaTraces(calibration, counters);
+            lines.Add((FpgaReferenceFilterKey, FilterValue(traces.Select(trace => trace.Reference))));
+            lines.Add((FpgaUnderTestFilterKey, FilterValue(traces.Select(trace => trace.UnderTest))));
+            lines.Add((FpgaReferenceInputKey, InputText(traces.Select(trace => trace.Reference))));
+            lines.Add((FpgaUnderTestInputKey, InputText(traces.Select(trace => trace.UnderTest))));
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// Configuraciones del FPGA de la calibración: las guardadas al medir o, si no hay (borrador anterior), la aplicada ahora.
+    /// </summary>
+    private static IReadOnlyList<FpgaMeasurementTrace> FpgaTraces(CalibrationDocument calibration, IReadOnlyList<CounterExportInfo> counters)
+    {
+        IReadOnlyList<FpgaMeasurementTrace> saved = calibration.FpgaConfigurations ?? [];
+        if (saved.Count > 0)
+        {
+            return saved;
+        }
+
+        return counters.FirstOrDefault(info => info.Counter == CounterKind.Fpga)?.FpgaConfiguration is { } current ? [current] : [];
+    }
+
+    /// <summary>Filtro [ns]: un número si fue siempre el mismo (para otros programas), o los valores separados por «; ».</summary>
+    private static object FilterValue(IEnumerable<FpgaChannelSettings> channels)
+    {
+        List<long> values = channels.Select(channel => (long)channel.FilterCycles * FpgaNoiseFilter.CycleNanoseconds).Distinct().ToList();
+        return values.Count switch
+        {
+            0 => "—",
+            1 => values[0],
+            _ => string.Join("; ", values.Select(value => value.ToString(CultureInfo.CurrentCulture))),
+        };
+    }
+
+    private static string InputText(IEnumerable<FpgaChannelSettings> channels)
+    {
+        List<string> values = channels.Select(FpgaBoardDescriptions.DescribeInput).Distinct().ToList();
+        return values.Count == 0 ? "—" : string.Join("; ", values);
     }
 
     /// <summary>

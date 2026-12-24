@@ -7,7 +7,7 @@ namespace ElectronicaLab.Application.Instruments.Counters;
 /// El contador FPGA visto como <see cref="IPulseCounter"/> (ADR 0012, plan §6.2):
 /// <list type="bullet">
 /// <item>preparar: <c>STAT?</c> (en MAN no se mide), comprobar con <c>CH?</c> que la placa conserva la configuración
-/// (si se apagó vuelve a CH1 = 0, CH2 = 2 y se reaplica), <c>CLR</c> y <c>ALM:CLR</c>;</item>
+/// (si se apagó, la v1.3 vuelve a CH1 = 1, CH2 = 3 con el filtro a 0: se reaplica la fuente, el flanco y el filtro), <c>CLR</c> y <c>ALM:CLR</c>;</item>
 /// <item>abrir: un solo <c>GATE &lt;T ms&gt; 1,2</c>; terminar: esperar el <c>!FIN</c> (el equipo cierra solo en T exactos)
 /// con un máximo de T + margen;</item>
 /// <item>alarmas de desborde o PLL invalidan la lectura; las demás quedan como avisos;</item>
@@ -23,6 +23,7 @@ public sealed class FpgaPulseCounter : IPulseCounter
     private readonly IFpgaCounterClient _client;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _gateEndMargin;
+    private readonly FpgaFilterLimitMonitor? _filterLimitMonitor;
     private FpgaCounterSettings? _prepared;
     private long _gateMilliseconds;
 
@@ -30,10 +31,12 @@ public sealed class FpgaPulseCounter : IPulseCounter
     /// <param name="client">Cliente del contador FPGA.</param>
     /// <param name="timeProvider">Reloj (instante de apertura).</param>
     /// <param name="gateEndMargin">Margen sobre T para esperar el <c>!FIN</c> (por defecto 3 s).</param>
-    public FpgaPulseCounter(IFpgaCounterClient client, TimeProvider timeProvider, TimeSpan? gateEndMargin = null)
+    /// <param name="filterLimitMonitor">Aviso de límite del filtro de ruido (se actualiza con cada <c>FREQ?</c>), o <c>null</c>.</param>
+    public FpgaPulseCounter(IFpgaCounterClient client, TimeProvider timeProvider, TimeSpan? gateEndMargin = null, FpgaFilterLimitMonitor? filterLimitMonitor = null)
     {
         _client = client;
         _timeProvider = timeProvider;
+        _filterLimitMonitor = filterLimitMonitor;
         _gateEndMargin = gateEndMargin ?? DefaultGateEndMargin;
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_gateEndMargin, TimeSpan.Zero);
         _client.StateChanged += (_, _) => StateChanged?.Invoke(this, EventArgs.Empty);
@@ -103,7 +106,7 @@ public sealed class FpgaPulseCounter : IPulseCounter
             throw new InstrumentException(InstrumentErrorKind.InvalidState, "El selector del contador FPGA está en MANUAL: ponlo en AUTO y vuelve a pulsar Iniciar.");
         }
 
-        // Si la placa se apagó, volvió a CH1 = 0 y CH2 = 2 (rutas de 3,3 V) y no vería los BNC a 5 V: se reaplica.
+        // Si la placa se apagó (o recibió *RST), el filtro volvió a 0 y quizá la fuente a la de encendido: se reaplica.
         FpgaChannelSettings reference = await _client.ReadChannelAsync(settings.Reference.Channel, cancellationToken).ConfigureAwait(false);
         FpgaChannelSettings underTest = await _client.ReadChannelAsync(settings.UnderTest.Channel, cancellationToken).ConfigureAwait(false);
         if (!SameHardware(reference, settings.Reference) || !SameHardware(underTest, settings.UnderTest))
@@ -203,6 +206,9 @@ public sealed class FpgaPulseCounter : IPulseCounter
             ?? throw new InstrumentException(InstrumentErrorKind.InvalidState, "El contador FPGA no está conectado.");
         FpgaFrequency reference = await _client.MeasureFrequencyAsync(settings.Reference.Channel, cancellationToken).ConfigureAwait(false);
         FpgaFrequency underTest = await _client.MeasureFrequencyAsync(settings.UnderTest.Channel, cancellationToken).ConfigureAwait(false);
+
+        // Solo avisa (no invalida la fila): una señal cerca del límite del filtro puede perder pulsos.
+        _filterLimitMonitor?.Report(settings, reference.Hz, underTest.Hz);
         double factor = CorrectionFactor(settings.TimeBaseCorrectionPpm);
         return new CounterFrequencies(reference.Hz / factor, underTest.Hz / factor);
     }

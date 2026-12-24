@@ -3,6 +3,7 @@ using ElectronicaLab.Application.Authentication;
 using ElectronicaLab.Application.Email;
 using ElectronicaLab.Application.InstrumentLibrary;
 using ElectronicaLab.Application.Instruments;
+using ElectronicaLab.Application.Instruments.Fpga;
 using ElectronicaLab.Application.Measurement;
 using ElectronicaLab.Application.PasswordReset;
 using ElectronicaLab.Application.Security;
@@ -47,6 +48,9 @@ public static class ApplicationServiceCollectionExtensions
         // cliente) y la calcula el motor.
         services.AddSingleton<IMultiCounterRowAcquirer, MultiCounterRowAcquirer>();
         services.AddSingleton<IInstrumentSettingsAudit, InstrumentSettingsAudit>();
+
+        // Aviso de límite del filtro de ruido del FPGA: lo comparten el panel del contador y la página de adquisición.
+        services.AddSingleton<FpgaFilterLimitMonitor>();
         services.AddSingleton<ICalibrationCalculator, CalibrationCalculator>();
         services.AddSingleton<ICalibrationPointAudit, CalibrationPointAudit>();
 

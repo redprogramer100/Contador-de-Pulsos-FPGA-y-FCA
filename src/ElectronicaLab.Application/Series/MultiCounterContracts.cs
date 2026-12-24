@@ -309,7 +309,11 @@ public sealed record CounterComparisonReport(IReadOnlyList<CounterPointCompariso
 /// <param name="InstrumentText">Identidad (fabricante, modelo, serie, firmware), o <c>null</c> si no está conectado.</param>
 /// <param name="IsSimulated"><c>true</c> si los datos vienen del simulador.</param>
 /// <param name="TimeBaseCorrectionPpm">Factor ppm (solo FPGA), o <c>null</c>.</param>
-public sealed record CounterExportInfo(CounterKind Counter, string? InstrumentText, bool IsSimulated, double? TimeBaseCorrectionPpm);
+/// <param name="FpgaConfiguration">
+/// Configuración aplicada ahora al FPGA (fuente, flanco, filtro, ppm), o <c>null</c>. Solo se usa en los metadatos si la
+/// calibración no guardó la suya (<see cref="CalibrationDocument.FpgaConfigurations"/>, p. ej. un borrador anterior).
+/// </param>
+public sealed record CounterExportInfo(CounterKind Counter, string? InstrumentText, bool IsSimulated, double? TimeBaseCorrectionPpm, FpgaMeasurementTrace? FpgaConfiguration = null);
 
 /// <summary>
 /// Todo lo que necesita la exportación de resultados con uno o dos contadores (el exportador pasará a recibir este paquete:

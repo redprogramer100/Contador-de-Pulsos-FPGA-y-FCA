@@ -645,6 +645,9 @@ public sealed partial class SeriesDraftFileStore : ISeriesDraftStore, IDisposabl
         {
             Version = CalibrationDocument.CurrentVersion,
             Points = draft.Points.Select(point => point with { Rows = NormalizeRows(point.Rows, selected) }).ToList(),
+
+            // La traza del FPGA es informativa: una entrada dañada se descarta sin invalidar las mediciones.
+            FpgaConfigurations = (draft.FpgaConfigurations ?? []).Where(trace => trace is not null && trace.IsValid()).ToList(),
         };
     }
 

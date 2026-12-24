@@ -114,6 +114,13 @@ public sealed record CalibrationDocument(SeriesSettings Settings, IReadOnlyList<
     /// <summary>Versión del formato (se guarda en el borrador para migraciones futuras).</summary>
     public int Version { get; init; } = CurrentVersion;
 
+    /// <summary>
+    /// Configuraciones del contador FPGA (fuente, flanco y filtro de ruido de cada canal, y ppm) con que se midieron las
+    /// filas, sin repetir y en el orden en que se usaron; vacía si no se midió con el FPGA. Campo opcional del formato 3: un
+    /// borrador anterior no lo tiene y las versiones anteriores de la app lo ignoran.
+    /// </summary>
+    public IReadOnlyList<FpgaMeasurementTrace> FpgaConfigurations { get; init; } = [];
+
     /// <summary>Contadores de la selección, en el orden fijo de las lecturas: FCA3100 y luego FPGA.</summary>
     [JsonIgnore]
     public IReadOnlyList<CounterKind> SelectedCounters => CountersOf(Counters);

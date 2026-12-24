@@ -476,3 +476,49 @@ AutomationId: `ResultsCounterSelector`, `ResultsCounterSummaryGrid`, `ResultsCom
 6. CSV: mismas columnas que antes y «Contador» (FCA3100 / FPGA) **al final** de cada línea; con «Ambos», por punto
    primero las filas del FCA3100 y luego las del FPGA.
 7. Tolerancia de validación: la de `fpga.json` (por defecto 50 ppm).
+
+## 16. v3.1: firmware FPGA v1.3 y filtro de ruido `CH:FILT`
+
+Fuente: guía del firmware (`codigo FPGA/.../docs/guia_programa_csharp.md` §0, §3.4, §3.5) y
+`docs/analisis_senal_entrada.md` §3–§4.
+
+### 16.1 Cambios del firmware que afectan a la app
+- Fuentes de encendido, de `*RST` y de modo manual: **CH1 = 1 (BNC1 5 V), CH2 = 3 (BNC2 5 V)**, CH3 = 6, CH4 = 10. El
+  `CH:SRC 1 1` / `CH:SRC 2 3` del arranque se sigue enviando (inocuo).
+- `CH:FILT n 0..255` (ciclos de 10 ns) **no se guarda**: vuelve a 0 al apagar y con `*RST`. La app lo envía al conectar,
+  al reconectar y al reaplicar, y `FpgaPulseCounter` lo comprueba con `CH?` antes de cada fila. **La app no envía nunca
+  `*RST`** al contador (comentado en `IFpgaCounterClient.ApplySettingsAsync`).
+- Frecuencia máxima ≈ 1 / (2·n·10 ns) (n = 0 → ~50 MHz). Recomendado: 20 (200 ns, ~2,5 MHz).
+
+### 16.2 Decisiones
+1. `FpgaCounterSettings.Default` usa filtro 20 en los dos canales. Un `fpga.json` existente se respeta tal cual (no se
+   migra el filtro).
+2. Helpers puros en Application: `FpgaNoiseFilter` (`ToNanoseconds`, `MaxFrequencyHz`, `CyclesFromNanoseconds`,
+   `TryParseNanoseconds`, `DescribeMaxFrequency`, `IsNearLimit`, `Presets`) y `FpgaBoardDescriptions` (nombres de las
+   fuentes 0..11, resumen de la placa, aviso de límite).
+3. Aviso de límite (no bloquea): si `FREQ?` de un canal supera el 50 % de la frecuencia máxima de su filtro.
+   `FpgaFilterLimitMonitor` (singleton) lo comparten el panel del FPGA (al conectar, en la lectura de prueba y al guardar)
+   y la página de adquisición (se actualiza con cada `FREQ?` de `FpgaPulseCounter`).
+4. «Probar filtro» (`FpgaFilterTestRunner`): CH1 y CH2 en la fuente del patrón, C1 sin filtro y C2 con el filtro
+   configurado (200 ns si no hay), `GATE T 1,2` (10 s por defecto), pasa si |C1 − C2| ≤ 1. Siempre restaura la
+   configuración guardada (también al fallar o cancelar; `CLR` si la compuerta quedó abierta) y la comprueba con `CH?`.
+   Se audita como `InstrumentSettingsChanged` con `prueba-filtro=pasa|no-pasa|cancelada|fallo; …; restaurado=si|no`.
+   Nuevo en el contrato: `IFpgaCounterClient.ApplyChannelAsync(channel)` (un canal, sin cambiar `AppliedSettings`).
+5. Auditoría de configuración: además de ppm/tolerancia/puerto, `filtro-patron-ns=0->200`, `fuente-ibp=3->2`,
+   `flanco-…`.
+6. Trazabilidad: `CalibrationDocument.FpgaConfigurations` (opcional en el borrador formato 3; las configuraciones
+   distintas usadas al pulsar «Iniciar») y, en los metadatos del Excel («Resumen») y del CSV (bloque de cabecera, **al
+   final** del bloque, sin tocar la tabla de datos): «Filtro de ruido del FPGA, patrón [ns]», «… IBP [ns]», «Entrada del
+   FPGA, patrón», «… IBP». Sin traza guardada (borrador anterior) se usa la configuración aplicada ahora.
+7. Simulador v1.3: defaults 1/3, `*RST` pone el filtro a 0; un canal no cuenta si la señal supera la frecuencia máxima
+   de su filtro; picos de ruido opcionales (`NoiseGlitchesPerSecond`) que solo cuentan los canales con filtro más corto
+   que el pico.
+
+### 16.3 Propiedades para la vista (sin XAML todavía)
+Panel `FpgaConnectionViewModel`: `FilterPresets`, `SelectedReferenceFilterPreset` / `SelectedUnderTestFilterPreset`,
+`ReferenceFilterNs` / `UnderTestFilterNs`, `ReferenceMaxFrequencyText` / `UnderTestMaxFrequencyText`,
+`ReferenceFilterError` / `UnderTestFilterError`, `BoardSummaryText`, `FilterLimitWarningText` + `HasFilterLimitWarning`,
+`FilterTestDurationText`, `RunFilterTestCommand` (se cancela con `CancelCommand`), `IsFilterTestRunning`,
+`FilterTestResultText` + `HasFilterTestResult`, `FilterTestPasses`, `IsMeasurementInProgress`. Se conservan
+`ReferenceFilterText` / `UnderTestFilterText` (ciclos) para la vista actual.
+Página `AcquisitionPageViewModel`: `FilterLimitWarningText`, `HasFilterLimitWarning`.

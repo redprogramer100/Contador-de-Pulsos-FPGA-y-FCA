@@ -70,6 +70,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     private readonly IExportHeaderSource _headerSource;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<AcquisitionPageViewModel> _logger;
+    private readonly FpgaFilterLimitMonitor? _filterLimitMonitor;
+    private List<FpgaMeasurementTrace> _fpgaConfigurations = [];
     private CancellationTokenSource? _measurementCancellation;
     private Task? _measurementTask;
     private SeriesSettings? _lockedSettings;
@@ -164,6 +166,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     /// <param name="headerSource">Cabecera de la exportación.</param>
     /// <param name="timeProvider">Reloj (nombre del archivo exportado).</param>
     /// <param name="logger">Log técnico.</param>
+    /// <param name="filterLimitMonitor">Aviso de límite del filtro de ruido del FPGA (compartido con su panel), o <c>null</c>.</param>
     public AcquisitionPageViewModel(
         Fca3100ConnectionViewModel connection,
         IFca3100Client client,
@@ -181,7 +184,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         IWindowService windows,
         IExportHeaderSource headerSource,
         TimeProvider timeProvider,
-        ILogger<AcquisitionPageViewModel> logger)
+        ILogger<AcquisitionPageViewModel> logger,
+        FpgaFilterLimitMonitor? filterLimitMonitor = null)
     {
         Connection = connection;
         _client = client;
@@ -200,6 +204,12 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         _headerSource = headerSource;
         _timeProvider = timeProvider;
         _logger = logger;
+        _filterLimitMonitor = filterLimitMonitor;
+        if (_filterLimitMonitor is not null)
+        {
+            _filterLimitMonitor.Changed += OnFilterLimitChanged;
+        }
+
         _selectedPoint = AddPoint(new FlowPointViewModel(1, DefaultRowCount, SelectedCounters));
         foreach (IPulseCounter counter in _counters)
         {
@@ -241,6 +251,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             OnPropertyChanged(nameof(SelectedCounterSelection));
             OnPropertyChanged(nameof(UsesFca3100));
             OnPropertyChanged(nameof(UsesFpga));
+            OnPropertyChanged(nameof(FilterLimitWarningText));
+            OnPropertyChanged(nameof(HasFilterLimitWarning));
             OnPropertyChanged(nameof(UsesBothCounters));
             OnPropertyChanged(nameof(IsAnySimulated));
             OnPropertyChanged(nameof(SimulationWarningText));
@@ -259,6 +271,16 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
 
     /// <summary><c>true</c> si se mide con el contador FPGA.</summary>
     public bool UsesFpga => SelectedCounters.Contains(CounterKind.Fpga);
+
+    /// <summary>
+    /// Aviso de que la señal de un canal del FPGA supera el 50 % de la frecuencia que deja pasar su filtro de ruido (puede
+    /// perder pulsos), o <c>null</c>. Solo si se mide con el FPGA; no bloquea «Iniciar». Se actualiza con el panel del
+    /// contador y con cada fila medida.
+    /// </summary>
+    public string? FilterLimitWarningText => UsesFpga ? _filterLimitMonitor?.WarningText : null;
+
+    /// <summary><c>true</c> si hay <see cref="FilterLimitWarningText"/>.</summary>
+    public bool HasFilterLimitWarning => FilterLimitWarningText is not null;
 
     /// <summary><c>true</c> con «Ambos» (la tabla muestra un grupo de columnas por contador).</summary>
     public bool UsesBothCounters => _selectedCounterSelection == CounterSelection.Both;
@@ -400,6 +422,11 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
 
         _disposed = true;
         _measurementCancellation?.Cancel();
+        if (_filterLimitMonitor is not null)
+        {
+            _filterLimitMonitor.Changed -= OnFilterLimitChanged;
+        }
+
         foreach (IPulseCounter counter in _counters)
         {
             counter.StateChanged -= OnCounterStateChanged;
@@ -518,6 +545,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             ProcedureNotesText = notes.Count == 0 ? null : string.Join(" ", notes);
         }
 
+        RecordFpgaConfiguration();
         InfoText = null;
         FlowPointViewModel point = _selectedPoint;
         using var cancellation = new CancellationTokenSource();
@@ -1051,6 +1079,33 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         IsFpgaReady = CounterOf(CounterKind.Fpga) is { NotReadyReason: null };
     }
 
+    /// <summary>
+    /// Guarda la configuración del FPGA con que se va a medir (fuente, flanco, filtro y ppm) si es nueva, para el borrador y
+    /// los metadatos de la exportación.
+    /// </summary>
+    private void RecordFpgaConfiguration()
+    {
+        if (!UsesFpga || _fpgaClient?.AppliedSettings is not { } applied)
+        {
+            return;
+        }
+
+        FpgaMeasurementTrace trace = FpgaMeasurementTrace.From(applied);
+        if (!_fpgaConfigurations.Any(existing => existing.SameAs(trace)))
+        {
+            _fpgaConfigurations.Add(trace);
+        }
+    }
+
+    private void OnFilterLimitChanged(object? sender, EventArgs e) => _dispatcher.Post(() =>
+    {
+        if (!_disposed)
+        {
+            OnPropertyChanged(nameof(FilterLimitWarningText));
+            OnPropertyChanged(nameof(HasFilterLimitWarning));
+        }
+    });
+
     private void OnCounterStateChanged(object? sender, EventArgs e) => _dispatcher.Post(() =>
     {
         if (!_disposed)
@@ -1101,7 +1156,11 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
         SeriesSettings? settings = _lockedSettings ?? ParseSettings();
         return settings is null
             ? null
-            : new CalibrationDocument(settings, Points.Select(point => point.ToModel()).ToList()) { Counters = _selectedCounterSelection };
+            : new CalibrationDocument(settings, Points.Select(point => point.ToModel()).ToList())
+            {
+                Counters = _selectedCounterSelection,
+                FpgaConfigurations = _fpgaConfigurations.ToList(),
+            };
     }
 
     private async Task SaveDraftAsync()
@@ -1170,6 +1229,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     private async Task UnlockAndDeleteDraftAsync()
     {
         _lockedSettings = null;
+        _fpgaConfigurations = [];
         ProcedureNotesText = null;
         LastStartSkewText = null;
         RaiseSettingsLockChanged();
@@ -1216,6 +1276,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             // Se vuelve al último punto: es donde el usuario estaba trabajando.
             _selectedPoint = Points[^1];
             _lockedSettings = draft.Settings;
+            _fpgaConfigurations = draft.FpgaConfigurations.ToList();
             RaiseSettingsLockChanged();
             RaiseSelectedPointChanged();
             InfoText = Points.Count == 1

@@ -273,6 +273,38 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
     }
 
     /// <inheritdoc />
+    public async Task ApplyChannelAsync(FpgaChannelSettings channel, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+        IReadOnlyList<string> commands;
+        try
+        {
+            commands = FpgaProtocol.BuildChannelSequence(channel);
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new InstrumentException(InstrumentErrorKind.InvalidState, "Configuración de canal fuera de los rangos del contador FPGA.", ex);
+        }
+
+        await RunAsync(
+            async session =>
+            {
+                if (IsGateActive())
+                {
+                    throw new InstrumentException(InstrumentErrorKind.InvalidState, "No se puede cambiar un canal del contador FPGA con una medición en curso.");
+                }
+
+                foreach (string command in commands)
+                {
+                    await ExpectOkAsync(session, command).ConfigureAwait(false);
+                }
+
+                return true;
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public Task<FpgaStatus> ReadStatusAsync(CancellationToken cancellationToken = default) =>
         RunAsync(ReadStatusCoreAsync, cancellationToken);
 
@@ -647,6 +679,9 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
 
     private async Task ConfigureAsync(Session session, FpgaCounterSettings settings)
     {
+        // Se usa al conectar, al reconectar y al reaplicar (ApplySettingsAsync): así el CH:FILT, que la placa no guarda, se
+        // reenvía siempre. La app no envía nunca *RST al contador (lo pondría a 0); FpgaPulseCounter además lo comprueba con
+        // CH? antes de cada fila y reaplica si la placa se apagó.
         foreach (string command in FpgaProtocol.BuildConfigureSequence(settings))
         {
             await ExpectOkAsync(session, command).ConfigureAwait(false);
