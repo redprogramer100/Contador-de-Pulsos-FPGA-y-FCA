@@ -58,6 +58,30 @@
             <Setter Property="Padding" Value="10,5" />
         </Style>
 
+        <!--
+            Aviso de límite del filtro del FPGA (v3.1): compacto como los demás y limitado a 3 líneas (con «…»); el texto completo
+            sale en el tooltip y en el nombre accesible. Comparte la franja de avisos, así que no le quita filas a la tabla.
+        -->
+        <Style x:Key="CompactCalloutWarningClamped" TargetType="ContentControl" BasedOn="{StaticResource CompactCalloutWarning}">
+            <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="{StaticResource Radius.Control}" Padding="{TemplateBinding Padding}">
+                            <DockPanel>
+                                <Path DockPanel.Dock="Left" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Top" Margin="0,1,10,0"
+                                      Fill="{TemplateBinding Foreground}"
+                                      Data="{Binding (behaviors:FieldAssist.Icon), RelativeSource={RelativeSource TemplatedParent}}" />
+                                <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" TextWrapping="Wrap" TextTrimming="WordEllipsis"
+                                           MaxHeight="57" Foreground="{StaticResource Brush.Text}" FontSize="13.5" LineHeight="19" LineStackingStrategy="BlockLineHeight" />
+                            </DockPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Cabecera de columna en una línea con el texto completo en el tooltip (las celdas de la tabla son estrechas). -->
         <Style x:Key="HeaderHint" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -325,7 +349,8 @@
         </Grid>
 
         <!--
-            Avisos (QA4-007): compactos y, los dos permanentes (procedimiento y simulación), en la misma franja a partes iguales.
+            Avisos (QA4-007): compactos y, los dos permanentes (procedimiento y simulación) y el de límite del filtro del FPGA
+            (v3.1, solo si hay), en la misma franja a partes iguales.
             UniformGrid no cuenta los hijos ocultos: si solo hay uno, ocupa todo el ancho. El aviso de simulación (QA4-004) dice
             qué contador elegido es simulado (SimulationWarningText) y se oculta solo cuando es null.
         -->
@@ -336,6 +361,11 @@
                 <ContentControl x:Name="SimulationCallout" Style="{StaticResource CompactCalloutWarning}" Margin="3,0,3,6"
                                 Content="{Binding SimulationWarningText}"
                                 AutomationProperties.AutomationId="SimulationWarning" AutomationProperties.LiveSetting="Polite" />
+                <ContentControl x:Name="FilterLimitCallout" Style="{StaticResource CompactCalloutWarningClamped}" Margin="3,0,3,6"
+                                Content="{Binding FilterLimitWarningText}"
+                                Visibility="{Binding HasFilterLimitWarning, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="FpgaFilterLimitWarning" AutomationProperties.Name="Aviso de límite del filtro de ruido del FPGA"
+                                AutomationProperties.HelpText="{Binding FilterLimitWarningText}" AutomationProperties.LiveSetting="Polite" />
             </UniformGrid>
         </StackPanel>
 
