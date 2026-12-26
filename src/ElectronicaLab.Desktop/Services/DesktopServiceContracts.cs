@@ -41,8 +41,14 @@ public interface IWindowService
     /// <summary>Abre el panel "Conexión FCA3100" (buscar, conectar, configurar y armar el contador). Añadido para el FCA3100.</summary>
     void ShowFca3100ConnectionDialog();
 
-    /// <summary>Abre el panel «Conexión contador FPGA» (puerto, modo, alarmas, factor ppm y lectura de prueba).</summary>
-    void ShowFpgaConnectionDialog();
+    /// <summary>
+    /// Abre el panel «Conexión contador FPGA» (puerto, modo, alarmas, filtro de ruido, factor ppm, lectura de prueba, «Probar
+    /// filtro» y «Restaurar configuración de la placa»). Mientras corre «Probar filtro» la vista no se deja cerrar.
+    /// </summary>
+    /// <param name="isMeasurementInProgress">
+    /// <c>true</c> si la página de adquisición está midiendo (igual que el FCA3100): el panel no deja cambiar los canales.
+    /// </param>
+    void ShowFpgaConnectionDialog(bool isMeasurementInProgress = false);
 
     /// <summary>
     /// Abre la ventana modal «Configuración de patrones» (biblioteca de patrones e instrumentos auxiliares). Si hay cambios

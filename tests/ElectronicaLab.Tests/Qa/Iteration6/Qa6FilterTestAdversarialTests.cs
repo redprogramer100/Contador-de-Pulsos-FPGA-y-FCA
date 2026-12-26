@@ -109,8 +109,8 @@ public sealed class Qa6FilterTestAdversarialTests : IDisposable
         // Act
         FpgaFilterTestResult result = await runner.RunAsync(Duration, null, CancellationToken.None);
 
-        // Assert
-        Assert.Equal(1, fake.Board[2].Source);
+        // Assert: la placa no quedó como lo guardado (con dos pasadas, la última deja C1 en la entrada del IBP) y CH? lo detecta
+        Assert.NotEqual(fake.Saved.Reference, fake.Board[1]);
         Assert.False(result.Restore.Verified);
         Assert.Contains("CH?", result.Restore.Problem, StringComparison.Ordinal);
     }

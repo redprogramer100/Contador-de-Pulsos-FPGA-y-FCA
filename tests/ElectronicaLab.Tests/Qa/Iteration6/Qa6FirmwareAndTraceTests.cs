@@ -223,7 +223,9 @@ public sealed class Qa6FirmwareAndTraceTests : IDisposable
         string[] before = await CsvLinesAsync(plain, counters, "a.csv");
         string[] after = await CsvLinesAsync(traced, counters, "b.csv");
 
-        List<string> Table(string[] lines) => lines.SkipWhile(line => !line.StartsWith("Punto;", StringComparison.Ordinal)).ToList();
+        // Desde la cabecera «Punto;» hasta las líneas del FPGA, que ahora van al final del archivo (decisión posterior a QA6).
+        List<string> Table(string[] lines) => lines.SkipWhile(line => !line.StartsWith("Punto;", StringComparison.Ordinal))
+            .TakeWhile(line => !line.StartsWith("Filtro de ruido del FPGA", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(Table(after));
         Assert.Equal(Table(before), Table(after));
         Assert.Equal(after.Length, before.Length);

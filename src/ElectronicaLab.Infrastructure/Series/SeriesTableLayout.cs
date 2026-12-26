@@ -128,6 +128,9 @@ internal static class SeriesTableLayout
         ];
     }
 
+    /// <summary>Valor de los metadatos del FPGA cuando la medición no guardó su configuración (borrador de la v3.0).</summary>
+    public const string NotRecordedText = "— (no registrado al medir, borrador de la v3.0)";
+
     /// <summary>Clave de los metadatos: filtro de ruido del canal del patrón del FPGA [ns].</summary>
     public const string FpgaReferenceFilterKey = "Filtro de ruido del FPGA, patrón [ns]";
 
@@ -176,30 +179,79 @@ internal static class SeriesTableLayout
         if (selected.Contains(CounterKind.Fpga))
         {
             lines.Add(("Corrección de base de tiempo del FPGA [ppm]", FpgaCorrectionText(calibration, counters)));
-
-            // Trazabilidad del filtro de ruido y de la entrada (al final del bloque: no se mueve ninguna línea anterior).
-            IReadOnlyList<FpgaMeasurementTrace> traces = FpgaTraces(calibration, counters);
-            lines.Add((FpgaReferenceFilterKey, FilterValue(traces.Select(trace => trace.Reference))));
-            lines.Add((FpgaUnderTestFilterKey, FilterValue(traces.Select(trace => trace.UnderTest))));
-            lines.Add((FpgaReferenceInputKey, InputText(traces.Select(trace => trace.Reference))));
-            lines.Add((FpgaUnderTestInputKey, InputText(traces.Select(trace => trace.UnderTest))));
         }
 
         return lines;
     }
 
     /// <summary>
-    /// Configuraciones del FPGA de la calibración: las guardadas al medir o, si no hay (borrador anterior), la aplicada ahora.
+    /// Metadatos de trazabilidad del FPGA (filtro de ruido en ns y entrada de cada canal), o ninguno si no se usa el FPGA.
+    /// En el Excel van al final del bloque de «Resumen»; en el CSV, al final del archivo, para que la cabecera y la tabla
+    /// de datos empiecen en la misma línea que en la v3.0 (otros programas leen esos CSV).
     /// </summary>
-    private static IReadOnlyList<FpgaMeasurementTrace> FpgaTraces(CalibrationDocument calibration, IReadOnlyList<CounterExportInfo> counters)
+    /// <param name="calibration">Calibración.</param>
+    /// <param name="counters">Identidad y configuración actual de los contadores elegidos (puede estar vacía).</param>
+    /// <returns>Pares clave/valor.</returns>
+    public static IReadOnlyList<(string Key, object? Value)> FpgaTraceHeader(CalibrationDocument calibration, IReadOnlyList<CounterExportInfo> counters)
+    {
+        ArgumentNullException.ThrowIfNull(calibration);
+        ArgumentNullException.ThrowIfNull(counters);
+        if (!calibration.SelectedCounters.Contains(CounterKind.Fpga))
+        {
+            return [];
+        }
+
+        FpgaTraceSource source = FpgaTraces(calibration, counters);
+        if (source.NotRecorded)
+        {
+            return
+            [
+                (FpgaReferenceFilterKey, NotRecordedText),
+                (FpgaUnderTestFilterKey, NotRecordedText),
+                (FpgaReferenceInputKey, NotRecordedText),
+                (FpgaUnderTestInputKey, NotRecordedText),
+            ];
+        }
+
+        IReadOnlyList<FpgaMeasurementTrace> traces = source.Traces;
+        return
+        [
+            (FpgaReferenceFilterKey, FilterValue(traces.Select(trace => trace.Reference))),
+            (FpgaUnderTestFilterKey, FilterValue(traces.Select(trace => trace.UnderTest))),
+            (FpgaReferenceInputKey, InputText(traces.Select(trace => trace.Reference))),
+            (FpgaUnderTestInputKey, InputText(traces.Select(trace => trace.UnderTest))),
+        ];
+    }
+
+    /// <summary>Cabecera del Excel («Resumen»): <see cref="DocumentHeader"/> seguida de <see cref="FpgaTraceHeader"/>.</summary>
+    /// <param name="calibration">Calibración.</param>
+    /// <param name="header">Cabecera (identidad del FCA3100).</param>
+    /// <param name="counters">Identidad y ppm de los contadores elegidos (puede estar vacía).</param>
+    /// <returns>Pares clave/valor.</returns>
+    public static IReadOnlyList<(string Key, object? Value)> SummaryHeader(CalibrationDocument calibration, ExportHeader header, IReadOnlyList<CounterExportInfo> counters) =>
+        [.. DocumentHeader(calibration, header, counters), .. FpgaTraceHeader(calibration, counters)];
+
+    /// <summary>
+    /// Configuraciones del FPGA de la calibración: las guardadas al pulsar «Iniciar». Sin traza guardada (borrador de la
+    /// v3.0): si ya hay lecturas del FPGA, no se sabe con qué filtro se midieron (QA6-001: la configuración de ahora no
+    /// vale); si aún no hay, la aplicada ahora es la que se usará (igual que el factor ppm).
+    /// </summary>
+    private static FpgaTraceSource FpgaTraces(CalibrationDocument calibration, IReadOnlyList<CounterExportInfo> counters)
     {
         IReadOnlyList<FpgaMeasurementTrace> saved = calibration.FpgaConfigurations ?? [];
         if (saved.Count > 0)
         {
-            return saved;
+            return new FpgaTraceSource(saved, NotRecorded: false);
         }
 
-        return counters.FirstOrDefault(info => info.Counter == CounterKind.Fpga)?.FpgaConfiguration is { } current ? [current] : [];
+        if (calibration.Points.Any(point => point.CompletedReadingsFor(CounterKind.Fpga).Any()))
+        {
+            return new FpgaTraceSource([], NotRecorded: true);
+        }
+
+        return counters.FirstOrDefault(info => info.Counter == CounterKind.Fpga)?.FpgaConfiguration is { } current
+            ? new FpgaTraceSource([current], NotRecorded: false)
+            : new FpgaTraceSource([], NotRecorded: false);
     }
 
     /// <summary>Filtro [ns]: un número si fue siempre el mismo (para otros programas), o los valores separados por «; ».</summary>
@@ -358,4 +410,7 @@ internal static class SeriesTableLayout
         SeriesRowStatus.Invalid => "Inválida",
         _ => "Pendiente",
     };
+
+    /// <summary>Configuraciones del FPGA para los metadatos, o <c>NotRecorded</c> si se midió sin guardarlas.</summary>
+    private sealed record FpgaTraceSource(IReadOnlyList<FpgaMeasurementTrace> Traces, bool NotRecorded);
 }

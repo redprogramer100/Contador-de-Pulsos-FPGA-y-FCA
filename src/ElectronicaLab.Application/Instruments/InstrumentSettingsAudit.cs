@@ -34,6 +34,16 @@ public interface IInstrumentSettingsAudit
     /// <param name="cancellationToken">Cancelación.</param>
     /// <returns>Tarea.</returns>
     Task FpgaFilterTestedAsync(FpgaFilterTestResult result, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Registra «Restaurar configuración de la placa» del FPGA como <see cref="AuditEventType.InstrumentSettingsChanged"/>
+    /// (detalle «contador=FPGA; restaurar-placa=si; filtro-patron-ns=200; filtro-ibp-ns=200; fuente-patron=1; fuente-ibp=3»).
+    /// </summary>
+    /// <param name="saved">Configuración que se reaplicó.</param>
+    /// <param name="outcome">Resultado de la restauración.</param>
+    /// <param name="cancellationToken">Cancelación.</param>
+    /// <returns>Tarea.</returns>
+    Task FpgaBoardRestoredAsync(FpgaCounterSettings saved, FpgaRestoreOutcome outcome, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Auditoría de configuración de instrumentos con el usuario de la sesión.</summary>
@@ -97,6 +107,17 @@ public sealed class InstrumentSettingsAudit : IInstrumentSettingsAudit
     {
         ArgumentNullException.ThrowIfNull(result);
         return WriteAsync(result.AuditDetail(), cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task FpgaBoardRestoredAsync(FpgaCounterSettings saved, FpgaRestoreOutcome outcome, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        ArgumentNullException.ThrowIfNull(outcome);
+        string detail = string.Create(
+            CultureInfo.InvariantCulture,
+            $"restaurar-placa={outcome.AuditCode()}; filtro-patron-ns={saved.Reference.FilterCycles * FpgaNoiseFilter.CycleNanoseconds}; filtro-ibp-ns={saved.UnderTest.FilterCycles * FpgaNoiseFilter.CycleNanoseconds}; fuente-patron={saved.Reference.Source}; fuente-ibp={saved.UnderTest.Source}");
+        return WriteAsync(detail, cancellationToken);
     }
 
     private static void AddChannelChanges(List<string> changes, string role, FpgaChannelSettings? previous, FpgaChannelSettings? current)

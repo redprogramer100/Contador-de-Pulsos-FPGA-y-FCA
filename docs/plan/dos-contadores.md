@@ -499,26 +499,42 @@ Fuente: guía del firmware (`codigo FPGA/.../docs/guia_programa_csharp.md` §0, 
 3. Aviso de límite (no bloquea): si `FREQ?` de un canal supera el 50 % de la frecuencia máxima de su filtro.
    `FpgaFilterLimitMonitor` (singleton) lo comparten el panel del FPGA (al conectar, en la lectura de prueba y al guardar)
    y la página de adquisición (se actualiza con cada `FREQ?` de `FpgaPulseCounter`).
-4. «Probar filtro» (`FpgaFilterTestRunner`): CH1 y CH2 en la fuente del patrón, C1 sin filtro y C2 con el filtro
-   configurado (200 ns si no hay), `GATE T 1,2` (10 s por defecto), pasa si |C1 − C2| ≤ 1. Siempre restaura la
-   configuración guardada (también al fallar o cancelar; `CLR` si la compuerta quedó abierta) y la comprueba con `CH?`.
-   Se audita como `InstrumentSettingsChanged` con `prueba-filtro=pasa|no-pasa|cancelada|fallo; …; restaurado=si|no`.
-   Nuevo en el contrato: `IFpgaCounterClient.ApplyChannelAsync(channel)` (un canal, sin cambiar `AppliedSettings`).
+4. «Probar filtro» (`FpgaFilterTestRunner`), **dos pasadas** (QA6-010): primero CH1 y CH2 en la fuente del patrón y
+   después en la del IBP; en cada una C1 sin filtro y C2 con el filtro guardado del canal de esa entrada (si no tiene, el
+   del otro canal; si ninguno, 200 ns), `GATE T 1,2` (10 s por pasada por defecto), pasa si |C1 − C2| ≤ 1. Una entrada sin
+   señal (0 cuentas) se informa («Sin señal en BNC2 5 V: no se pudo probar…») y no cuenta como fallo; si una pasada se
+   cancela o falla, no se hace la siguiente. Siempre restaura la configuración guardada (`FpgaBoardRestorer`: `CLR` si la
+   compuerta quedó abierta, tolerando `ERR 3`; `CH:SRC/EDGE/FILT`; `CH?`). Con otra compuerta abierta no toca nada y dice
+   «No se ejecutó: hay una medición o compuerta en curso» (QA6-006). Auditoría:
+   `prueba-filtro=pasa|no-pasa|cancelada|fallo|no-ejecutada; restaurado=si|no|no-hacia-falta; compuerta-ms=…; patron=… ; ibp=…`.
+   Nuevo en el contrato: `IFpgaCounterClient.ApplyChannelAsync(channel)` y `IsGateOpen`.
 5. Auditoría de configuración: además de ppm/tolerancia/puerto, `filtro-patron-ns=0->200`, `fuente-ibp=3->2`,
    `flanco-…`.
 6. Trazabilidad: `CalibrationDocument.FpgaConfigurations` (opcional en el borrador formato 3; las configuraciones
-   distintas usadas al pulsar «Iniciar») y, en los metadatos del Excel («Resumen») y del CSV (bloque de cabecera, **al
-   final** del bloque, sin tocar la tabla de datos): «Filtro de ruido del FPGA, patrón [ns]», «… IBP [ns]», «Entrada del
-   FPGA, patrón», «… IBP». Sin traza guardada (borrador anterior) se usa la configuración aplicada ahora.
+   distintas usadas al pulsar «Iniciar») y 4 metadatos: «Filtro de ruido del FPGA, patrón [ns]», «… IBP [ns]», «Entrada del
+   FPGA, patrón», «… IBP». En el Excel van al final del bloque de «Resumen»; en el **CSV van al final del archivo** (una
+   línea en blanco después de la tabla), para que la cabecera y la tabla empiecen en la misma línea que en la v3.0. Sin
+   traza guardada (borrador v3.0): si ya hay lecturas del FPGA, «— (no registrado al medir, borrador de la v3.0)»
+   (QA6-001); si aún no hay, la configuración aplicada ahora (como el ppm).
 7. Simulador v1.3: defaults 1/3, `*RST` pone el filtro a 0; un canal no cuenta si la señal supera la frecuencia máxima
    de su filtro; picos de ruido opcionales (`NoiseGlitchesPerSecond`) que solo cuentan los canales con filtro más corto
    que el pico.
+8. Cliente: `!MODO MAN` o un `ERR 3` invalidan la espera **y olvidan la compuerta** (`IsGateOpen = false`), así la
+   restauración y la reaplicación se admiten en MAN (QA6-002). `FpgaPulseCounter.PrepareGateAsync` envía `CLR` antes de
+   reaplicar si la placa no coincide; un `ERR 3` ahí se explica («pasó a MANUAL… ponlo en AUTO»).
+9. Filtro en ns (QA6-003, QA6-009): redondeo al par como `NDesdeNs` de la guía (205 → 200 ns, 215 → 220 ns); se admite el
+   separador de miles de la cultura («1.000», «2.550» en es-BO) y decimales de 1–2 cifras; se rechaza lo ambiguo (3 cifras
+   tras un separador que no es el de miles) y los decimales por debajo de 10 ns. El límite se muestra como «2550 ns».
 
 ### 16.3 Propiedades para la vista (sin XAML todavía)
 Panel `FpgaConnectionViewModel`: `FilterPresets`, `SelectedReferenceFilterPreset` / `SelectedUnderTestFilterPreset`,
 `ReferenceFilterNs` / `UnderTestFilterNs`, `ReferenceMaxFrequencyText` / `UnderTestMaxFrequencyText`,
 `ReferenceFilterError` / `UnderTestFilterError`, `BoardSummaryText`, `FilterLimitWarningText` + `HasFilterLimitWarning`,
 `FilterTestDurationText`, `RunFilterTestCommand` (se cancela con `CancelCommand`), `IsFilterTestRunning`,
-`FilterTestResultText` + `HasFilterTestResult`, `FilterTestPasses`, `IsMeasurementInProgress`. Se conservan
+`FilterTestResultText` + `HasFilterTestResult`, `FilterTestPasses`, `IsMeasurementInProgress` (la página lo pasa con
+`IWindowService.ShowFpgaConnectionDialog(isMeasurementInProgress)`, QA6-007), `CanClose` (falso mientras corre la prueba;
+la vista impide cerrar, QA6-004), `FilterTestTargetText` y `HasUnsavedSettings` (QA6-005), `RestoreBoardCommand`
+(«Restaurar configuración de la placa»; resultado en `InfoMessage` o `ErrorMessage`). El último resultado de la prueba se
+guarda en `FpgaFilterTestHistory` (singleton) y se muestra al reabrir («Última prueba (HH:mm): …»). Se conservan
 `ReferenceFilterText` / `UnderTestFilterText` (ciclos) para la vista actual.
 Página `AcquisitionPageViewModel`: `FilterLimitWarningText`, `HasFilterLimitWarning`.

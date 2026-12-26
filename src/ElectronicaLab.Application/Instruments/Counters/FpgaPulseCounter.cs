@@ -6,8 +6,9 @@ namespace ElectronicaLab.Application.Instruments.Counters;
 /// <summary>
 /// El contador FPGA visto como <see cref="IPulseCounter"/> (ADR 0012, plan §6.2):
 /// <list type="bullet">
-/// <item>preparar: <c>STAT?</c> (en MAN no se mide), comprobar con <c>CH?</c> que la placa conserva la configuración
-/// (si se apagó, la v1.3 vuelve a CH1 = 1, CH2 = 3 con el filtro a 0: se reaplica la fuente, el flanco y el filtro), <c>CLR</c> y <c>ALM:CLR</c>;</item>
+/// <item>preparar: <c>STAT?</c> (en MAN no se mide), comprobar con <c>CH?</c> que la placa conserva la configuración,
+/// <c>CLR</c> y <c>ALM:CLR</c> y, si la placa no coincide (si se apagó, la v1.3 vuelve a CH1 = 1, CH2 = 3 con el filtro a 0),
+/// reaplicar la fuente, el flanco y el filtro;</item>
 /// <item>abrir: un solo <c>GATE &lt;T ms&gt; 1,2</c>; terminar: esperar el <c>!FIN</c> (el equipo cierra solo en T exactos)
 /// con un máximo de T + margen;</item>
 /// <item>alarmas de desborde o PLL invalidan la lectura; las demás quedan como avisos;</item>
@@ -109,13 +110,16 @@ public sealed class FpgaPulseCounter : IPulseCounter
         // Si la placa se apagó (o recibió *RST), el filtro volvió a 0 y quizá la fuente a la de encendido: se reaplica.
         FpgaChannelSettings reference = await _client.ReadChannelAsync(settings.Reference.Channel, cancellationToken).ConfigureAwait(false);
         FpgaChannelSettings underTest = await _client.ReadChannelAsync(settings.UnderTest.Channel, cancellationToken).ConfigureAwait(false);
-        if (!SameHardware(reference, settings.Reference) || !SameHardware(underTest, settings.UnderTest))
+        bool mismatch = !SameHardware(reference, settings.Reference) || !SameHardware(underTest, settings.UnderTest);
+
+        // CLR primero: cancela una medición que hubiera quedado abierta (EST = ARM/CONT) y libera la compuerta en el cliente;
+        // si no, la reaplicación se rechazaría por «medición en curso» (QA6-002).
+        await ClearForPrepareAsync(cancellationToken).ConfigureAwait(false);
+        if (mismatch)
         {
             await _client.ApplySettingsAsync(settings, cancellationToken).ConfigureAwait(false);
         }
 
-        // CLR también cancela una medición que hubiera quedado abierta (EST = ARM/CONT).
-        await _client.ClearAsync(cancellationToken).ConfigureAwait(false);
         _gateMilliseconds = milliseconds;
         _prepared = settings;
     }
@@ -225,6 +229,25 @@ public sealed class FpgaPulseCounter : IPulseCounter
         catch (Exception ex) when (ex is InstrumentException or ObjectDisposedException or InvalidOperationException)
         {
             // Hacer lo posible y no ocultar la causa original del fallo.
+        }
+    }
+
+    /// <summary>
+    /// <c>CLR</c> antes de medir. Si el selector pasó a MANUAL justo después del <c>STAT?</c>, el equipo responde
+    /// <c>ERR 3</c>: se explica qué hacer en vez de mostrar el código.
+    /// </summary>
+    private async Task ClearForPrepareAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _client.ClearAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (InstrumentException ex) when (_client.Mode == FpgaMode.Manual)
+        {
+            throw new InstrumentException(
+                InstrumentErrorKind.InvalidState,
+                "El selector del contador FPGA pasó a MANUAL mientras se preparaba la medición: ponlo en AUTO y vuelve a pulsar Iniciar. La configuración de la placa se comprobará otra vez antes de medir.",
+                ex);
         }
     }
 

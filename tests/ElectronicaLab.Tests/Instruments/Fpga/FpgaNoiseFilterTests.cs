@@ -52,10 +52,14 @@ public sealed class FpgaNoiseFilterTests : IDisposable
     [Theory]
     [InlineData(200, 20)]
     [InlineData(204, 20)]
-    [InlineData(205, 21)]
+    [InlineData(205, 20)]
+    [InlineData(215, 22)]
+    [InlineData(5, 0)]
+    [InlineData(25, 2)]
+    [InlineData(206, 21)]
     [InlineData(-50, 0)]
     [InlineData(9999, 255)]
-    public void CyclesFromNanoseconds_RoundsAndClamps(double ns, int expected)
+    public void CyclesFromNanoseconds_RoundsHalfToEvenLikeTheGuide_AndClamps(double ns, int expected)
     {
         Assert.Equal(expected, FpgaNoiseFilter.CyclesFromNanoseconds(ns));
     }
@@ -75,10 +79,76 @@ public sealed class FpgaNoiseFilterTests : IDisposable
     }
 
     [Theory]
+    [InlineData("1.000", 100)]
+    [InlineData("2.550", 255)]
+    [InlineData("1000", 100)]
+    [InlineData("1.000 ns", 100)]
+    [InlineData("204,9", 20)]
+    [InlineData("10,5", 1)]
+    public void TryParseNanoseconds_SpanishCulture_DotIsThousandsAndCommaIsDecimal(string text, int expected)
+    {
+        Assert.True(FpgaNoiseFilter.TryParseNanoseconds(text, out int cycles, out string? error), error);
+        Assert.Equal(expected, cycles);
+    }
+
+    [Theory]
+    [InlineData("es-BO")]
+    [InlineData("es-ES")]
+    public void TryParseNanoseconds_BolivianAndSpanishCultures_ReadTheThousandsSeparator(string culture)
+    {
+        CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+        Assert.True(FpgaNoiseFilter.TryParseNanoseconds("2.550", out int cycles, out _));
+        Assert.Equal(255, cycles);
+    }
+
+    [Theory]
+    [InlineData("1,000", 100)]
+    [InlineData("2,550", 255)]
+    [InlineData("204.9", 20)]
+    public void TryParseNanoseconds_EnglishCulture_CommaIsThousands(string text, int expected)
+    {
+        CultureInfo.CurrentCulture = new CultureInfo("en-US");
+
+        Assert.True(FpgaNoiseFilter.TryParseNanoseconds(text, out int cycles, out string? error), error);
+        Assert.Equal(expected, cycles);
+    }
+
+    [Theory]
+    [InlineData("1,000")]
+    [InlineData("2,550")]
+    [InlineData("0,005")]
+    public void TryParseNanoseconds_ThreeDigitsAfterTheDecimalSeparator_IsRejectedAsAmbiguous(string text)
+    {
+        Assert.False(FpgaNoiseFilter.TryParseNanoseconds(text, out _, out string? error));
+        Assert.Contains("ambiguo", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("4,5")]
+    [InlineData("0,5")]
+    [InlineData("9,99")]
+    public void TryParseNanoseconds_DecimalsBelowOneCycle_AreRejectedInsteadOfTurningTheFilterOff(string text)
+    {
+        Assert.False(FpgaNoiseFilter.TryParseNanoseconds(text, out _, out string? error));
+        Assert.Contains("pasos de 10 ns", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryParseNanoseconds_OutOfRange_ShowsTheLimitWithoutThousandsSeparator()
+    {
+        Assert.False(FpgaNoiseFilter.TryParseNanoseconds("3000", out _, out string? error));
+
+        Assert.Equal("El filtro de ruido debe estar entre 0 y 2550 ns.", error);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("abc")]
     [InlineData("-10")]
     [InlineData("2560")]
+    [InlineData("1.00.0")]
+    [InlineData("1.0000")]
     [InlineData(null)]
     public void TryParseNanoseconds_Invalid_GivesAMessage(string? text)
     {
@@ -186,24 +256,32 @@ public sealed class FpgaNoiseFilterTests : IDisposable
     }
 
     [Theory]
-    [InlineData(10_000, 10_000, true)]
-    [InlineData(10_000, 9_999, true)]
-    [InlineData(10_000, 10_001, true)]
-    [InlineData(10_050, 10_000, false)]
-    [InlineData(10_000, 10_050, false)]
-    [InlineData(0, 0, false)]
-    public void Evaluator_PassesWithinOneCount(long unfiltered, long filtered, bool expected)
+    [InlineData(10_000, 10_000, FpgaFilterInputOutcome.Passes)]
+    [InlineData(10_000, 9_999, FpgaFilterInputOutcome.Passes)]
+    [InlineData(10_000, 10_001, FpgaFilterInputOutcome.Passes)]
+    [InlineData(10_050, 10_000, FpgaFilterInputOutcome.Fails)]
+    [InlineData(10_000, 10_050, FpgaFilterInputOutcome.Fails)]
+    [InlineData(0, 0, FpgaFilterInputOutcome.NoSignal)]
+    public void Evaluator_PassesWithinOneCount_AndNoSignalIsNotAFailure(long unfiltered, long filtered, FpgaFilterInputOutcome expected)
     {
-        (bool passes, string verdict) = FpgaFilterTestEvaluator.Evaluate(unfiltered, filtered, 20);
+        (FpgaFilterInputOutcome outcome, string verdict) = FpgaFilterTestEvaluator.Evaluate(unfiltered, filtered, 20, 1);
 
-        Assert.Equal(expected, passes);
+        Assert.Equal(expected, outcome);
         Assert.False(string.IsNullOrWhiteSpace(verdict));
+    }
+
+    [Fact]
+    public void Evaluator_NoSignal_NamesTheConnector()
+    {
+        (_, string verdict) = FpgaFilterTestEvaluator.Evaluate(0, 0, 20, 3);
+
+        Assert.StartsWith("Sin señal en BNC2 5 V: no se pudo probar", verdict, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Evaluator_ExtraCountsWithoutFilter_ExplainsShortPulses()
     {
-        (_, string verdict) = FpgaFilterTestEvaluator.Evaluate(10_050, 10_000, 20);
+        (_, string verdict) = FpgaFilterTestEvaluator.Evaluate(10_050, 10_000, 20, 1);
 
         Assert.Contains("más cortos que 200 ns", verdict, StringComparison.Ordinal);
         Assert.Contains("osciloscopio", verdict, StringComparison.Ordinal);
@@ -212,6 +290,19 @@ public sealed class FpgaNoiseFilterTests : IDisposable
     [Fact]
     public void Evaluator_Pass_SaysTheFilterDoesNotLosePulses()
     {
-        Assert.StartsWith("El filtro no pierde pulsos", FpgaFilterTestEvaluator.Evaluate(5, 5, 20).Verdict, StringComparison.Ordinal);
+        Assert.StartsWith("El filtro no pierde pulsos", FpgaFilterTestEvaluator.Evaluate(5, 5, 20, 1).Verdict, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Summarize_OneInputFails_TheWholeTestFailsAndSaysWhere()
+    {
+        FpgaFilterInputResult reference = new(FpgaFilterTestInput.Reference, 1, 20, 100, 100, FpgaFilterInputOutcome.Passes, "ok");
+        FpgaFilterInputResult underTest = new(FpgaFilterTestInput.UnderTest, 3, 20, 150, 100, FpgaFilterInputOutcome.Fails, "50 de más");
+
+        (bool passes, string verdict) = FpgaFilterTestEvaluator.Summarize([reference, underTest]);
+
+        Assert.False(passes);
+        Assert.StartsWith("El filtro no pasó la prueba en la entrada del IBP (BNC2 5 V).", verdict, StringComparison.Ordinal);
+        Assert.Contains("50 de más", verdict, StringComparison.Ordinal);
     }
 }

@@ -43,6 +43,8 @@ public static class FpgaNoiseFilter
 
     private const double SecondsPerNanosecond = 1e-9;
 
+    private const int ThousandsGroupSize = 3;
+
     /// <summary>Opciones de la lista: Apagado, 100 ns, 200 ns (recomendado), 1 µs y Personalizado.</summary>
     public static IReadOnlyList<FpgaFilterPreset> Presets { get; } =
     [
@@ -76,7 +78,10 @@ public static class FpgaNoiseFilter
         return cycles == 0 ? UnfilteredMaxFrequencyHz : 1.0 / (2.0 * cycles * CycleNanoseconds * SecondsPerNanosecond);
     }
 
-    /// <summary>Ciclos más cercanos a una duración [ns], limitados a 0..255 (guía: <c>NDesdeNs</c>; 205 ns → 20 o 21).</summary>
+    /// <summary>
+    /// Ciclos más cercanos a una duración [ns], limitados a 0..255. Igual que <c>NDesdeNs</c> de la guía del firmware §3.5
+    /// (<c>Math.Round</c> por defecto, redondeo al par): 205 ns → 20, 215 ns → 22, 5 ns → 0, 25 ns → 2.
+    /// </summary>
     /// <param name="nanoseconds">Duración [ns].</param>
     /// <returns>Ciclos.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Si no es un número finito.</exception>
@@ -87,14 +92,17 @@ public static class FpgaNoiseFilter
             throw new ArgumentOutOfRangeException(nameof(nanoseconds), nanoseconds, "La duración del filtro debe ser un número.");
         }
 
-        return Math.Clamp((int)Math.Round(nanoseconds / CycleNanoseconds, MidpointRounding.AwayFromZero), 0, MaxCycles);
+        return Math.Clamp((int)Math.Round(nanoseconds / CycleNanoseconds, MidpointRounding.ToEven), 0, MaxCycles);
     }
 
     /// <summary>
-    /// Lee la duración del filtro escrita por el usuario [ns] (coma o punto; admite el sufijo «ns»), comprueba que esté entre
-    /// 0 y 2550 ns y la redondea al múltiplo de 10 ns más cercano.
+    /// Lee la duración del filtro escrita por el usuario [ns], comprueba que esté entre 0 y 2550 ns y la redondea al múltiplo
+    /// de 10 ns más cercano (al par, como la guía). Admite el sufijo «ns», números enteros con o sin el separador de miles de
+    /// la cultura actual («1000», «1.000» en es-BO, «1,000» en en-US) y decimales con una o dos cifras («204,9»). Rechaza lo
+    /// ambiguo: tres cifras tras un separador que no es el de miles («1,000» en es-BO podría ser 1 o 1000 ns) y los decimales
+    /// por debajo de 10 ns, que apagarían el filtro sin que el usuario lo quisiera.
     /// </summary>
-    /// <param name="text">Texto («200», «200 ns», «205,4»).</param>
+    /// <param name="text">Texto («200», «200 ns», «1.000», «205,4»).</param>
     /// <param name="cycles">Ciclos de 10 ns si es válido.</param>
     /// <param name="error">Mensaje para el usuario si no es válido; <c>null</c> si lo es.</param>
     /// <returns><c>true</c> si es válido.</returns>
@@ -107,15 +115,30 @@ public static class FpgaNoiseFilter
             trimmed = trimmed[..^2].TrimEnd();
         }
 
-        if (trimmed.Length == 0 || !TryParseNumber(trimmed, out double nanoseconds))
+        NumberParse parsed = ParseNumber(trimmed, CultureInfo.CurrentCulture);
+        if (parsed.Kind == NumberKind.Ambiguous)
         {
-            error = "Escribe el filtro de ruido en nanosegundos (por ejemplo 200).";
+            error = string.Create(CultureInfo.CurrentCulture, $"«{trimmed}» es ambiguo: escribe el filtro en nanosegundos enteros, sin separadores (por ejemplo 1000 para 1 µs o {MaxNanoseconds} para el máximo).");
             return false;
         }
 
+        if (parsed.Kind == NumberKind.Invalid)
+        {
+            error = "Escribe el filtro de ruido en nanosegundos enteros (por ejemplo 200).";
+            return false;
+        }
+
+        double nanoseconds = parsed.Value;
         if (nanoseconds is < 0 or > MaxNanoseconds)
         {
-            error = string.Create(CultureInfo.CurrentCulture, $"El filtro de ruido debe estar entre 0 y {MaxNanoseconds:N0} ns.");
+            // Sin separador de miles: «2.550» se confundiría con 2,55 en otras culturas (QA6-003).
+            error = string.Create(CultureInfo.InvariantCulture, $"El filtro de ruido debe estar entre 0 y {MaxNanoseconds} ns.");
+            return false;
+        }
+
+        if (parsed.Kind == NumberKind.Decimal && nanoseconds > 0 && nanoseconds < CycleNanoseconds)
+        {
+            error = string.Create(CultureInfo.InvariantCulture, $"El filtro de ruido va en pasos de {CycleNanoseconds} ns: escribe 0 para apagarlo o un número entero de nanosegundos (por ejemplo 200).");
             return false;
         }
 
@@ -168,8 +191,70 @@ public static class FpgaNoiseFilter
     public static bool IsNearLimit(double? measuredHz, int cycles) =>
         measuredHz is { } hz && double.IsFinite(hz) && hz > LimitWarningFraction * MaxFrequencyHz(cycles);
 
-    private static bool TryParseNumber(string text, out double value) =>
-        double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
+    /// <summary>
+    /// Interpreta el número escrito: entero (con o sin separador de miles de la cultura), decimal con 1 o 2 cifras tras la
+    /// coma o el punto, o ambiguo (3 cifras tras un separador que no es el de miles de la cultura).
+    /// </summary>
+    private static NumberParse ParseNumber(string text, CultureInfo culture)
+    {
+        if (text.Length == 0)
+        {
+            return NumberParse.Invalid;
+        }
+
+        bool negative = text.StartsWith('-');
+        string digits = negative ? text[1..] : text;
+        string group = culture.NumberFormat.NumberGroupSeparator;
+        if (IsAllDigits(digits))
+        {
+            return Integer(digits, negative);
+        }
+
+        // «1.000» o «2.550» con el separador de miles de la cultura (es-BO: punto): son enteros (QA6-003).
+        if (group.Length == 1 && IsGroupedInteger(digits, group[0]))
+        {
+            return Integer(digits.Replace(group, string.Empty, StringComparison.Ordinal), negative);
+        }
+
+        int separator = digits.IndexOfAny([',', '.']);
+        if (separator <= 0 || separator != digits.LastIndexOfAny([',', '.']))
+        {
+            return NumberParse.Invalid;
+        }
+
+        string whole = digits[..separator];
+        string fraction = digits[(separator + 1)..];
+        if (!IsAllDigits(whole) || !IsAllDigits(fraction))
+        {
+            return NumberParse.Invalid;
+        }
+
+        // Tres cifras tras un separador que no es el de miles: puede ser un millar o un decimal; no se adivina.
+        if (fraction.Length == ThousandsGroupSize)
+        {
+            return NumberParse.Ambiguous;
+        }
+
+        return double.TryParse(whole + "." + fraction, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double value)
+            ? new NumberParse(NumberKind.Decimal, negative ? -value : value)
+            : NumberParse.Invalid;
+    }
+
+    private static NumberParse Integer(string digits, bool negative) =>
+        double.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out double value)
+            ? new NumberParse(NumberKind.Integer, negative ? -value : value)
+            : NumberParse.Invalid;
+
+    private static bool IsAllDigits(string text) => text.Length > 0 && text.All(char.IsAsciiDigit);
+
+    // «1.000», «12.345.678»: 1 a 3 cifras y después grupos de exactamente 3.
+    private static bool IsGroupedInteger(string text, char group)
+    {
+        string[] parts = text.Split(group);
+        return parts.Length > 1
+            && parts[0].Length is >= 1 and <= ThousandsGroupSize && IsAllDigits(parts[0])
+            && parts.Skip(1).All(part => part.Length == ThousandsGroupSize && IsAllDigits(part));
+    }
 
     private static void EnsureCycles(int cycles)
     {
@@ -177,5 +262,20 @@ public static class FpgaNoiseFilter
         {
             throw new ArgumentOutOfRangeException(nameof(cycles), cycles, "El filtro debe estar entre 0 y 255 ciclos de 10 ns.");
         }
+    }
+
+    private enum NumberKind
+    {
+        Invalid,
+        Integer,
+        Decimal,
+        Ambiguous,
+    }
+
+    private readonly record struct NumberParse(NumberKind Kind, double Value)
+    {
+        public static NumberParse Invalid => new(NumberKind.Invalid, 0);
+
+        public static NumberParse Ambiguous => new(NumberKind.Ambiguous, 0);
     }
 }

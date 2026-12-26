@@ -32,6 +32,9 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
     /// <summary>Motivo con el que termina la espera de la compuerta si se borra el contador (CLR) durante la medición.</summary>
     public const string GateClearedMessage = "Se borró el contador FPGA durante la medición (Borrar alarmas). La lectura del FPGA no vale: repite la fila.";
 
+    /// <summary>Motivo con el que termina la espera de la compuerta si el selector pasa a MANUAL durante la medición.</summary>
+    public const string ManualDuringGateMessage = "Se movió el selector del contador FPGA a MANUAL durante la medición: esta lectura no vale. Ponlo en AUTO y repite la fila.";
+
     private const int MaxLoggedLength = 120;
     private static readonly TimeSpan ReaderPollInterval = TimeSpan.FromMilliseconds(250);
 
@@ -123,6 +126,9 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
 
     /// <inheritdoc />
     public bool IsSimulated => _factory.IsSimulated;
+
+    /// <inheritdoc />
+    public bool IsGateOpen => IsGateActive();
 
     private TimeSpan ResponseTimeout => TimeSpan.FromMilliseconds(_options.TimeoutMilliseconds);
 
@@ -567,13 +573,9 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
 
         if (code == FpgaErrorCode.ManualMode)
         {
-            // ERR 3: el selector está en MAN aunque no haya llegado (o se haya perdido) el !MODO.
-            lock (_sync)
-            {
-                _mode = FpgaMode.Manual;
-            }
-
-            RaiseStateChanged();
+            // ERR 3: el selector está en MAN aunque no haya llegado (o se haya perdido) el !MODO. Igual que con el !MODO MAN,
+            // la compuerta de la app deja de valer (QA6-002).
+            EnterManualMode();
         }
 
         return new InstrumentException(FpgaProtocol.ErrorKind(code), FpgaProtocol.ErrorMessage(code, command));
@@ -937,20 +939,19 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
             }
             else if (FpgaProtocol.ParseModeMessage(line) is { } mode)
             {
-                TaskCompletionSource<FpgaCounts>? wait = null;
-                lock (_sync)
+                if (mode == FpgaMode.Manual)
                 {
-                    _mode = mode;
-                    if (mode == FpgaMode.Manual)
-                    {
-                        wait = _gateWait;
-                    }
+                    EnterManualMode();
                 }
+                else
+                {
+                    lock (_sync)
+                    {
+                        _mode = mode;
+                    }
 
-                wait?.TrySetException(new InstrumentException(
-                    InstrumentErrorKind.InvalidState,
-                    "Se movió el selector del contador FPGA a MANUAL durante la medición: esta lectura no vale. Ponlo en AUTO y repite la fila."));
-                RaiseStateChanged();
+                    RaiseStateChanged();
+                }
             }
             else if (FpgaProtocol.ParseWarning(line) is null)
             {
@@ -1016,6 +1017,27 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
         Note(ScpiDirection.Error, ex.Message);
         LogFailure(ex.Kind, ex);
         SetState(InstrumentConnectionState.Error);
+    }
+
+    /// <summary>
+    /// Selector en MANUAL (por <c>!MODO MAN</c> o por un <c>ERR 3</c>): la compuerta de la app deja de valer y se olvida
+    /// (QA6-002). Si quedara marcada como abierta, ninguna reconfiguración se admitiría («medición en curso») y la placa
+    /// no se podría restaurar aunque la guía §3.5 admite <c>CH:</c> en MAN. La medición que el firmware siga contando se
+    /// cancela con el <c>CLR</c> que se envía al preparar la siguiente fila (ya en AUTO).
+    /// </summary>
+    private void EnterManualMode()
+    {
+        TaskCompletionSource<FpgaCounts>? wait;
+        lock (_sync)
+        {
+            _mode = FpgaMode.Manual;
+            _gateActive = false;
+            wait = _gateWait;
+            _gateWait = null;
+        }
+
+        wait?.TrySetException(new InstrumentException(InstrumentErrorKind.InvalidState, ManualDuringGateMessage));
+        RaiseStateChanged();
     }
 
     private bool IsGateActive()

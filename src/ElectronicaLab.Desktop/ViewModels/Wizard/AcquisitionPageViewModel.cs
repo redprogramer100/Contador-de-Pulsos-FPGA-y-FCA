@@ -797,7 +797,8 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             return;
         }
 
-        _windows.ShowFpgaConnectionDialog();
+        // Igual que el FCA3100 (Connection.IsMeasurementInProgress): el panel sabe si la página mide (QA6-007).
+        _windows.ShowFpgaConnectionDialog(IsMeasuring);
         RefreshCounterStatus();
     }
 

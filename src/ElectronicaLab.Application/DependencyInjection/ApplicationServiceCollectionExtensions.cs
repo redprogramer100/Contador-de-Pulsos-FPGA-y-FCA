@@ -51,6 +51,9 @@ public static class ApplicationServiceCollectionExtensions
 
         // Aviso de límite del filtro de ruido del FPGA: lo comparten el panel del contador y la página de adquisición.
         services.AddSingleton<FpgaFilterLimitMonitor>();
+
+        // Último resultado de «Probar filtro» de la sesión: se vuelve a mostrar al reabrir el panel del FPGA.
+        services.AddSingleton<FpgaFilterTestHistory>();
         services.AddSingleton<ICalibrationCalculator, CalibrationCalculator>();
         services.AddSingleton<ICalibrationPointAudit, CalibrationPointAudit>();
 

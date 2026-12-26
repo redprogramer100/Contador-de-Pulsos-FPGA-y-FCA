@@ -19,7 +19,8 @@ namespace ElectronicaLab.Tests.Series;
 
 /// <summary>
 /// Trazabilidad del FPGA (filtro de ruido en ns, entrada y ppm de cada canal) en el borrador y en los metadatos del Excel y
-/// del CSV. En el CSV solo se añaden líneas de metadatos al final del bloque de cabecera: la tabla de datos no cambia.
+/// del CSV. En el CSV las 4 líneas del FPGA van al FINAL del archivo: la cabecera y la tabla empiezan en la misma línea
+/// que en la v3.0 (otros programas leen esos CSV).
 /// </summary>
 public sealed class FpgaTraceExportTests : IDisposable
 {
@@ -49,7 +50,7 @@ public sealed class FpgaTraceExportTests : IDisposable
     private static FpgaMeasurementTrace DefaultTrace => FpgaMeasurementTrace.From(FpgaCounterSettings.Default with { TimeBaseCorrectionPpm = -16 });
 
     [Fact]
-    public async Task Csv_Both_AddsFilterAndInputLines_AtTheEndOfTheHeaderBlock_DataTableUnchanged()
+    public async Task Csv_Both_AddsFilterAndInputLines_AtTheEndOfTheFile_DataTableUnchanged()
     {
         // Arrange
         CalibrationDocument plain = SeriesTestData.Both(points: 2, rows: 2);
@@ -59,16 +60,57 @@ public sealed class FpgaTraceExportTests : IDisposable
         string[] before = await CsvLinesAsync(plain, [new(CounterKind.Fca3100, "x", true, null), new(CounterKind.Fpga, "y", true, -16)], "antes.csv");
         string[] after = await CsvLinesAsync(traced, BothCounters, "despues.csv");
 
-        // Assert: metadatos nuevos justo después de la corrección ppm
+        // Assert: el bloque de cabecera termina con la corrección ppm, como en la v3.0
         int ppm = Array.FindIndex(after, line => line.StartsWith("Corrección de base de tiempo del FPGA [ppm];", StringComparison.Ordinal));
         Assert.True(ppm > 0);  // El ppm usado sale de las lecturas guardadas (0 en estos datos de prueba).
-        Assert.Equal("Filtro de ruido del FPGA, patrón [ns];200", after[ppm + 1]);
-        Assert.Equal("Filtro de ruido del FPGA, IBP [ns];200", after[ppm + 2]);
-        Assert.Equal("Entrada del FPGA, patrón;C1 · fuente 1 (BNC1 5 V) · flanco subida", after[ppm + 3]);
-        Assert.Equal("Entrada del FPGA, IBP;C2 · fuente 3 (BNC2 5 V) · flanco subida", after[ppm + 4]);
+        Assert.StartsWith("Punto 1 · ", after[ppm + 1], StringComparison.Ordinal);
+
+        // Assert: metadatos nuevos en las 4 últimas líneas del archivo
+        Assert.Equal(
+            [
+                "Filtro de ruido del FPGA, patrón [ns];200",
+                "Filtro de ruido del FPGA, IBP [ns];200",
+                "Entrada del FPGA, patrón;C1 · fuente 1 (BNC1 5 V) · flanco subida",
+                "Entrada del FPGA, IBP;C2 · fuente 3 (BNC2 5 V) · flanco subida",
+            ],
+            after.TakeLast(4));
 
         // Assert: la tabla de datos (cabecera y filas) es idéntica, con las mismas columnas en el mismo orden.
-        Assert.Equal(DataTable(before), DataTable(after));
+        Assert.Equal(DataRows(before), DataRows(after));
+    }
+
+    [Fact]
+    public async Task Csv_TableHeader_IsOnTheSameLineAndWithTheSameTextAsInVersion30()
+    {
+        // Arrange: «Ambos», 2 puntos volumen–volumen. En la v3.0 la cabecera de la tabla era la línea 23 (1 título + 12 de
+        // metadatos + 2 × 4 de cada punto + 1 en blanco), con este texto exacto (tomado de un CSV exportado con la v3.0).
+        CalibrationDocument traced = SeriesTestData.Both(points: 2, rows: 2) with { FpgaConfigurations = [DefaultTrace] };
+        const int Version30HeaderLine = 23;
+
+        // Act
+        string[] lines = await RawCsvLinesAsync(traced, BothCounters, "v30.csv");
+
+        // Assert
+        int header = Array.FindIndex(lines, line => line.StartsWith("Punto;N.º;", StringComparison.Ordinal)) + 1;
+        Assert.Equal(Version30HeaderLine, header);
+        Assert.Equal(Version30TableHeader, lines[header - 1]);
+        Assert.Equal(string.Empty, lines[header - 2]);
+        Assert.Equal("Corrección de base de tiempo del FPGA [ppm];0", lines[13 - 1]);
+        Assert.StartsWith("Punto 2 · Punto terminado;", lines[header - 3], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Csv_TableIsFollowedByABlankLineAndTheFpgaTrace()
+    {
+        CalibrationDocument traced = SeriesTestData.Both(points: 1, rows: 2) with { FpgaConfigurations = [DefaultTrace] };
+
+        string[] lines = await RawCsvLinesAsync(traced, BothCounters, "fin.csv");
+
+        // 2 filas × 2 contadores después de la cabecera, una línea en blanco y las 4 del FPGA (y el último salto de línea).
+        int header = Array.FindIndex(lines, line => line.StartsWith("Punto;N.º;", StringComparison.Ordinal));
+        Assert.Equal(string.Empty, lines[header + 5]);
+        Assert.StartsWith(SeriesTableLayout.FpgaReferenceFilterKey + ";", lines[header + 6], StringComparison.Ordinal);
+        Assert.Equal(header + 11, lines.Length);
     }
 
     [Fact]
@@ -82,17 +124,46 @@ public sealed class FpgaTraceExportTests : IDisposable
     }
 
     [Fact]
-    public async Task Csv_WithoutSavedTrace_UsesTheAppliedConfiguration_OrDash()
+    public async Task Csv_WithoutSavedTrace_WithMeasuredFpgaRows_SaysNotRecorded_NotTheCurrentConfiguration()
     {
-        CalibrationDocument plain = SeriesTestData.Both(points: 1, rows: 2);
+        // QA6-001: borrador de la v3.0 ya medido sin traza: la configuración de ahora no es la de la medición.
+        CalibrationDocument measured = SeriesTestData.Both(points: 1, rows: 2);
         FpgaMeasurementTrace applied = FpgaMeasurementTrace.From(FpgaCounterSettings.Default with { Reference = FpgaCounterSettings.Default.Reference with { FilterCycles = 100 } });
 
-        string[] fromApplied = await CsvLinesAsync(plain, [BothCounters[0], BothCounters[1] with { FpgaConfiguration = applied }], "aplicada.csv");
-        string[] none = await CsvLinesAsync(plain, BothCounters, "sin.csv");
+        string[] lines = await CsvLinesAsync(measured, [BothCounters[0], BothCounters[1] with { FpgaConfiguration = applied }], "v30-medido.csv");
+
+        Assert.Contains($"Filtro de ruido del FPGA, patrón [ns];{SeriesTableLayout.NotRecordedText}", lines);
+        Assert.Contains($"Entrada del FPGA, IBP;{SeriesTableLayout.NotRecordedText}", lines);
+        Assert.DoesNotContain("Filtro de ruido del FPGA, patrón [ns];1000", lines);
+    }
+
+    [Fact]
+    public async Task Csv_WithoutSavedTrace_NothingMeasuredYet_UsesTheAppliedConfiguration_OrDash()
+    {
+        // Sin lecturas del FPGA, la configuración aplicada es la que se usará (igual que el factor ppm).
+        CalibrationDocument pending = SeriesTestData.Both(points: 1, rows: 2);
+        pending = pending with { Points = [pending.Points[0] with { Rows = [.. pending.Points[0].Rows.Select(row => row with { Readings = [] })], IsFinished = false }] };
+        FpgaMeasurementTrace applied = FpgaMeasurementTrace.From(FpgaCounterSettings.Default with { Reference = FpgaCounterSettings.Default.Reference with { FilterCycles = 100 } });
+
+        string[] fromApplied = await CsvLinesAsync(pending, [BothCounters[0], BothCounters[1] with { FpgaConfiguration = applied }], "aplicada.csv");
+        string[] none = await CsvLinesAsync(pending, BothCounters, "sin.csv");
 
         Assert.Contains("Filtro de ruido del FPGA, patrón [ns];1000", fromApplied);
         Assert.Contains("Filtro de ruido del FPGA, patrón [ns];—", none);
         Assert.Contains("Entrada del FPGA, IBP;—", none);
+    }
+
+    [Fact]
+    public async Task Excel_WithoutSavedTrace_WithMeasuredFpgaRows_SummarySaysNotRecorded()
+    {
+        CalibrationDocument measured = SeriesTestData.Both(points: 1, rows: 2);
+        string path = Path.Combine(_directory, "v30.xlsx");
+
+        await _exporter.ExportSeriesAsync(measured, Header, [BothCounters[0], BothCounters[1] with { FpgaConfiguration = DefaultTrace }], path);
+
+        using var workbook = new XLWorkbook(path);
+        IXLCell key = workbook.Worksheet("Resumen").CellsUsed().Single(cell => cell.GetString() == SeriesTableLayout.FpgaReferenceFilterKey);
+        Assert.Equal(SeriesTableLayout.NotRecordedText, key.CellRight().GetString());
     }
 
     [Fact]
@@ -168,13 +239,25 @@ public sealed class FpgaTraceExportTests : IDisposable
         Assert.Empty(loaded.FpgaConfigurations);
     }
 
-    private static List<string> DataTable(string[] lines) =>
-        lines.SkipWhile(line => !line.StartsWith("Punto;N.º;", StringComparison.Ordinal)).ToList();
+    // Cabecera de la tabla del CSV de la v3.0 («Ambos», volumen–volumen).
+    private const string Version30TableHeader =
+        "Punto;N.º;Estado;Caudal patrón [L/min];Caudal IBP [L/min];Frecuencia patrón [Hz];Frecuencia IBP [Hz];Pulsos patrón;Pulsos IBP;"
+        + "Volumen patrón [L];Volumen IBP [L];Temperatura patrón [°C];Temperatura IBP [°C];Presión patrón [kPa];Presión IBP [kPa];"
+        + "Tiempo de compuerta [s];Frecuencia patrón N/t [Hz];Frecuencia IBP N/t [Hz];Nota;Contador";
 
-    private async Task<string[]> CsvLinesAsync(CalibrationDocument calibration, IReadOnlyList<CounterExportInfo> counters, string name)
+    // Cabecera y filas de la tabla (sin las líneas del FPGA que van detrás).
+    private static List<string> DataRows(string[] lines) =>
+        lines.SkipWhile(line => !line.StartsWith("Punto;N.º;", StringComparison.Ordinal))
+            .TakeWhile(line => !line.StartsWith("Filtro de ruido del FPGA", StringComparison.Ordinal))
+            .ToList();
+
+    private async Task<string[]> CsvLinesAsync(CalibrationDocument calibration, IReadOnlyList<CounterExportInfo> counters, string name) =>
+        (await RawCsvLinesAsync(calibration, counters, name)).Where(line => line.Length > 0).ToArray();
+
+    private async Task<string[]> RawCsvLinesAsync(CalibrationDocument calibration, IReadOnlyList<CounterExportInfo> counters, string name)
     {
         string path = Path.Combine(_directory, name);
         await _exporter.ExportSeriesAsync(calibration, Header, counters, path);
-        return (await File.ReadAllTextAsync(path, Encoding.UTF8)).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        return (await File.ReadAllTextAsync(path, Encoding.UTF8)).Split("\r\n");
     }
 }

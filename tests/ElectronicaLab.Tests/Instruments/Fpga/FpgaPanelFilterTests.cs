@@ -23,15 +23,18 @@ public sealed class FpgaPanelFilterTests : IDisposable
     private readonly IFpgaCounterSettingsStore _store = Substitute.For<IFpgaCounterSettingsStore>();
     private readonly IInstrumentSettingsAudit _audit = Substitute.For<IInstrumentSettingsAudit>();
     private readonly FpgaFilterLimitMonitor _monitor = new();
+    private readonly FpgaFilterTestHistory _history;
+    private readonly IUiDispatcher _dispatcher;
     private readonly FpgaConnectionViewModel _panel;
 
     public FpgaPanelFilterTests()
     {
         CultureInfo.CurrentCulture = new CultureInfo("es-ES");
         _store.LoadAsync(default).ReturnsForAnyArgs(FpgaCounterSettings.Default);
-        IUiDispatcher dispatcher = Substitute.For<IUiDispatcher>();
-        dispatcher.When(d => d.Post(Arg.Any<Action>())).Do(call => call.Arg<Action>()());
-        _panel = new FpgaConnectionViewModel(_rig.Client, _store, _audit, dispatcher, NullLogger<FpgaConnectionViewModel>.Instance, _monitor);
+        _dispatcher = Substitute.For<IUiDispatcher>();
+        _dispatcher.When(d => d.Post(Arg.Any<Action>())).Do(call => call.Arg<Action>()());
+        _history = new FpgaFilterTestHistory(_rig.Clock);
+        _panel = NewPanel();
     }
 
     public void Dispose()
@@ -98,18 +101,32 @@ public sealed class FpgaPanelFilterTests : IDisposable
         Assert.Equal("200", _panel.ReferenceFilterNs);
     }
 
-    [Fact]
-    public async Task TypingANonMultipleOfTen_RoundsAndSaysWhatWillBeUsed()
+    [Theory]
+    [InlineData("215", "220", 22)]
+    [InlineData("205", "200", 20)]
+    [InlineData("204,9", "200", 20)]
+    public async Task TypingANonMultipleOfTen_RoundsHalfToEvenAndSaysWhatWillBeUsed(string typed, string used, int cycles)
     {
         await _panel.LoadCommand.ExecuteAsync(null);
 
-        _panel.ReferenceFilterNs = "205";
+        _panel.ReferenceFilterNs = typed;
 
-        Assert.True(_panel.SelectedReferenceFilterPreset!.IsCustom);
-        Assert.Contains("se usará 210 ns", _panel.ReferenceMaxFrequencyText, StringComparison.Ordinal);
+        Assert.Contains($"se usará {used} ns", _panel.ReferenceMaxFrequencyText, StringComparison.Ordinal);
         Assert.Null(_panel.ReferenceFilterError);
-        Assert.Equal(21, _panel.BuildSettings()!.Reference.FilterCycles);
-        Assert.Equal("205", _panel.ReferenceFilterNs);
+        Assert.Equal(cycles, _panel.BuildSettings()!.Reference.FilterCycles);
+        Assert.Equal(typed, _panel.ReferenceFilterNs);
+    }
+
+    [Fact]
+    public async Task TypingThousandsSeparator_IsReadAsThousands_NotAsOneNanosecond()
+    {
+        await _panel.LoadCommand.ExecuteAsync(null);
+
+        _panel.ReferenceFilterNs = "1.000";
+
+        Assert.Null(_panel.ReferenceFilterError);
+        Assert.Equal(FpgaNoiseFilter.Presets[3], _panel.SelectedReferenceFilterPreset);
+        Assert.Equal(100, _panel.BuildSettings()!.Reference.FilterCycles);
     }
 
     [Theory]
@@ -237,13 +254,17 @@ public sealed class FpgaPanelFilterTests : IDisposable
         Task run = _panel.RunFilterTestCommand.ExecuteAsync(null);
         await WaitForGateAsync();
         Assert.True(_panel.IsFilterTestRunning);
+        Assert.False(_panel.CanClose);
+        _rig.Clock.Advance(TimeSpan.FromSeconds(FpgaConnectionViewModel.DefaultFilterTestSeconds));
+        await WaitForGateAsync(2);
         _rig.Clock.Advance(TimeSpan.FromSeconds(FpgaConnectionViewModel.DefaultFilterTestSeconds));
         await run;
 
         Assert.False(_panel.IsFilterTestRunning);
+        Assert.True(_panel.CanClose);
         Assert.True(_panel.FilterTestPasses);
         Assert.True(_panel.HasFilterTestResult);
-        Assert.StartsWith("El filtro no pierde pulsos", _panel.FilterTestResultText, StringComparison.Ordinal);
+        Assert.StartsWith("El filtro no pierde pulsos en las dos entradas", _panel.FilterTestResultText, StringComparison.Ordinal);
         Assert.Contains("GATE 10000 1,2", _rig.Transport.Received);
         Assert.Equal(3, _rig.Transport.SourceOf(2));
         Assert.Contains("CH2 BNC2 5 V", _panel.BoardSummaryText, StringComparison.Ordinal);
@@ -292,13 +313,22 @@ public sealed class FpgaPanelFilterTests : IDisposable
         session.Current.Returns(new UserSession(Guid.NewGuid(), "ana", "ana@lab.com", UserRole.Operator, DateTimeOffset.UnixEpoch));
         IAuditLog log = Substitute.For<IAuditLog>();
         var audit = new InstrumentSettingsAudit(session, log);
-        var result = new FpgaFilterTestResult(FpgaFilterTestStatus.Completed, 1, 20, 10_000, 2500, 2500, true, "ok", new FpgaRestoreOutcome(true, [], null));
+        var result = new FpgaFilterTestResult(
+            FpgaFilterTestStatus.Completed,
+            [
+                new FpgaFilterInputResult(FpgaFilterTestInput.Reference, 1, 20, 2500, 2500, FpgaFilterInputOutcome.Passes, "ok"),
+                new FpgaFilterInputResult(FpgaFilterTestInput.UnderTest, 3, 20, 0, 0, FpgaFilterInputOutcome.NoSignal, "sin señal"),
+            ],
+            10_000,
+            true,
+            "ok",
+            new FpgaRestoreOutcome(true, [], null));
 
         await audit.FpgaFilterTestedAsync(result);
 
         await log.Received(1).WriteAsync(
             Arg.Is<AuditEvent>(entry => entry.EventType == AuditEventType.InstrumentSettingsChanged
-                && entry.Detail == "contador=FPGA; prueba-filtro=pasa; fuente=1; filtro-ns=200; compuerta-ms=10000; sin-filtro=2500; con-filtro=2500; restaurado=si"),
+                && entry.Detail == "contador=FPGA; prueba-filtro=pasa; restaurado=si; compuerta-ms=10000; patron=pasa fuente=1 filtro-ns=200 sin-filtro=2500 con-filtro=2500; ibp=sin-senal fuente=3 filtro-ns=200 sin-filtro=0 con-filtro=0"),
             Arg.Any<CancellationToken>());
     }
 
@@ -318,6 +348,203 @@ public sealed class FpgaPanelFilterTests : IDisposable
             Arg.Any<CancellationToken>());
     }
 
+    // ---------- QA6-004: cerrar durante la prueba y último resultado ----------
+
+    [Fact]
+    public async Task Panel_ReopenedAfterAFilterTest_ShowsTheLastResult()
+    {
+        await ConnectAsync();
+        await RunFilterTestToEndAsync();
+
+        using FpgaConnectionViewModel reopened = NewPanel();
+        await reopened.LoadCommand.ExecuteAsync(null);
+
+        Assert.True(reopened.HasFilterTestResult);
+        Assert.StartsWith("Última prueba (", reopened.FilterTestResultText, StringComparison.Ordinal);
+        Assert.Contains("El filtro no pierde pulsos", reopened.FilterTestResultText, StringComparison.Ordinal);
+        Assert.True(reopened.FilterTestPasses);
+    }
+
+    [Fact]
+    public async Task Panel_ClosedDuringTheTest_TheResultIsShownWhenReopened()
+    {
+        await ConnectAsync();
+        Task run = _panel.RunFilterTestCommand.ExecuteAsync(null);
+        await WaitForGateAsync();
+
+        _panel.Dispose();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+        using FpgaConnectionViewModel reopened = NewPanel();
+
+        Assert.Contains("cancelada", reopened.FilterTestResultText, StringComparison.Ordinal);
+        Assert.Contains("Se restauró la configuración guardada", reopened.FilterTestResultText, StringComparison.Ordinal);
+    }
+
+    // ---------- QA6-005: qué filtro se prueba y cambios sin guardar ----------
+
+    [Fact]
+    public async Task FilterTestTarget_SaysWhichSavedFilterWillBeTested()
+    {
+        await ConnectAsync();
+
+        Assert.Equal("Se probará el filtro guardado: patrón 200 ns, IBP 200 ns.", _panel.FilterTestTargetText);
+        Assert.False(_panel.HasUnsavedSettings);
+    }
+
+    [Fact]
+    public async Task UnsavedFilterChange_IsFlagged_AndTheTargetWarnsItIsNotTested()
+    {
+        await ConnectAsync();
+        var changed = new List<string?>();
+        _panel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _panel.ReferenceFilterNs = "1000";
+
+        Assert.True(_panel.HasUnsavedSettings);
+        Assert.Contains(nameof(FpgaConnectionViewModel.HasUnsavedSettings), changed);
+        Assert.Contains(nameof(FpgaConnectionViewModel.FilterTestTargetText), changed);
+        Assert.StartsWith("Se probará el filtro guardado: patrón 200 ns, IBP 200 ns.", _panel.FilterTestTargetText, StringComparison.Ordinal);
+        Assert.Contains("cambios sin guardar no se prueban", _panel.FilterTestTargetText, StringComparison.Ordinal);
+
+        await _panel.SaveSettingsCommand.ExecuteAsync(null);
+
+        Assert.False(_panel.HasUnsavedSettings);
+        Assert.Equal("Se probará el filtro guardado: patrón 1 µs, IBP 200 ns.", _panel.FilterTestTargetText);
+    }
+
+    [Fact]
+    public async Task InvalidFormValue_CountsAsUnsaved()
+    {
+        await ConnectAsync();
+
+        _panel.FrequencyGateText = "abc";
+
+        Assert.True(_panel.HasUnsavedSettings);
+    }
+
+    [Fact]
+    public async Task FilterTestTarget_ChannelWithoutFilter_SaysWhichFilterIsTestedInstead()
+    {
+        _store.LoadAsync(default).ReturnsForAnyArgs(FpgaCounterSettings.Default with { UnderTest = FpgaCounterSettings.Default.UnderTest with { FilterCycles = 0 } });
+        await _panel.LoadCommand.ExecuteAsync(null);
+
+        Assert.Equal("Se probará el filtro guardado: patrón 200 ns, IBP 200 ns (el canal no tiene filtro guardado).", _panel.FilterTestTargetText);
+    }
+
+    // ---------- Restaurar configuración de la placa ----------
+
+    [Fact]
+    public async Task RestoreBoard_EnabledOnlyConnectedAndNotMeasuring()
+    {
+        await _panel.LoadCommand.ExecuteAsync(null);
+        Assert.False(_panel.RestoreBoardCommand.CanExecute(null));
+
+        await ConnectAsync();
+        Assert.True(_panel.RestoreBoardCommand.CanExecute(null));
+
+        _panel.IsMeasurementInProgress = true;
+        Assert.False(_panel.RestoreBoardCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task RestoreBoard_ReappliesSavedChannels_VerifiesWithChQuery_AndAudits()
+    {
+        await ConnectAsync();
+        await _rig.Client.ApplyChannelAsync(FpgaCounterSettings.Default.Reference with { FilterCycles = 0 });
+        await _rig.Client.ApplyChannelAsync(FpgaCounterSettings.Default.UnderTest with { Source = 1, FilterCycles = 50 });
+        int before = _rig.Transport.Received.Count;
+
+        await _panel.RestoreBoardCommand.ExecuteAsync(null);
+
+        Assert.Null(_panel.ErrorMessage);
+        Assert.StartsWith("Se restauró la configuración guardada en la placa", _panel.InfoMessage, StringComparison.Ordinal);
+        Assert.Equal(3, _rig.Transport.SourceOf(2));
+        Assert.Equal(20, _rig.Transport.FilterOf(1));
+        Assert.Equal(20, _rig.Transport.FilterOf(2));
+        List<string> sent = _rig.Transport.Received.Skip(before).ToList();
+        Assert.Contains("CH:SRC 2 3", sent);
+        Assert.Equal(["CH? 1", "CH? 2"], sent.TakeLast(2));
+        Assert.DoesNotContain("CLR", sent);
+        Assert.Contains("CH2 BNC2 5 V", _panel.BoardSummaryText, StringComparison.Ordinal);
+        await _audit.Received(1).FpgaBoardRestoredAsync(
+            Arg.Any<FpgaCounterSettings>(), Arg.Is<FpgaRestoreOutcome>(outcome => outcome.Verified), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RestoreBoard_WithAStaleGateOpenOnTheBoard_SendsClrFirst()
+    {
+        await ConnectAsync();
+        await _rig.Client.ClearAsync();
+        await _rig.Client.StartGateAsync(10_000);
+        int before = _rig.Transport.Received.Count;
+
+        await _panel.RestoreBoardCommand.ExecuteAsync(null);
+
+        List<string> sent = _rig.Transport.Received.Skip(before).ToList();
+        Assert.True(sent.IndexOf("CLR") < sent.IndexOf("CH:SRC 1 1"), string.Join(" | ", sent));
+        Assert.False(_rig.Client.IsGateOpen);
+        Assert.Null(_panel.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task RestoreBoard_InManualMode_ToleratesErr3AndStillRestores()
+    {
+        await ConnectAsync();
+        await _rig.Client.ApplyChannelAsync(FpgaCounterSettings.Default.UnderTest with { Source = 1 });
+        await _rig.Client.ClearAsync();
+        await _rig.Client.StartGateAsync(10_000);
+        _rig.Transport.SetMode(FpgaMode.Manual);
+        await FpgaTestRig.WaitUntilAsync(() => _rig.Client.Mode == FpgaMode.Manual, "llega el !MODO MAN");
+        Assert.True(_panel.RestoreBoardCommand.CanExecute(null));
+
+        await _panel.RestoreBoardCommand.ExecuteAsync(null);
+
+        Assert.Null(_panel.ErrorMessage);
+        Assert.Contains("MANUAL", _panel.InfoMessage, StringComparison.Ordinal);
+        Assert.Equal(3, _rig.Transport.SourceOf(2));
+    }
+
+    [Fact]
+    public async Task RestoreBoard_PortLost_ShowsAnActionableError()
+    {
+        await ConnectAsync();
+        _rig.Transport.IsPortLost = true;
+
+        await _panel.RestoreBoardCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("No se pudo restaurar la configuración de la placa", _panel.ErrorMessage, StringComparison.Ordinal);
+        Assert.Contains("desconecta y vuelve a conectar", _panel.ErrorMessage, StringComparison.Ordinal);
+        await _audit.Received(1).FpgaBoardRestoredAsync(
+            Arg.Any<FpgaCounterSettings>(), Arg.Is<FpgaRestoreOutcome>(outcome => !outcome.Verified), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task BoardRestoreAudit_WritesWhatWasReapplied()
+    {
+        ISessionService session = Substitute.For<ISessionService>();
+        IAuditLog log = Substitute.For<IAuditLog>();
+        var audit = new InstrumentSettingsAudit(session, log);
+
+        await audit.FpgaBoardRestoredAsync(FpgaCounterSettings.Default, new FpgaRestoreOutcome(true, [], null));
+
+        await log.Received(1).WriteAsync(
+            Arg.Is<AuditEvent>(entry => entry.Detail == "contador=FPGA; restaurar-placa=si; filtro-patron-ns=200; filtro-ibp-ns=200; fuente-patron=1; fuente-ibp=3"),
+            Arg.Any<CancellationToken>());
+    }
+
+    private FpgaConnectionViewModel NewPanel() =>
+        new(_rig.Client, _store, _audit, _dispatcher, NullLogger<FpgaConnectionViewModel>.Instance, _monitor, _history);
+
+    private async Task RunFilterTestToEndAsync()
+    {
+        Task run = _panel.RunFilterTestCommand.ExecuteAsync(null);
+        await WaitForGateAsync();
+        _rig.Clock.Advance(TimeSpan.FromSeconds(FpgaConnectionViewModel.DefaultFilterTestSeconds));
+        await WaitForGateAsync(2);
+        _rig.Clock.Advance(TimeSpan.FromSeconds(FpgaConnectionViewModel.DefaultFilterTestSeconds));
+        await run;
+    }
+
     private async Task ConnectAsync()
     {
         await _panel.LoadCommand.ExecuteAsync(null);
@@ -326,6 +553,6 @@ public sealed class FpgaPanelFilterTests : IDisposable
         Assert.True(_panel.IsConnected, _panel.ErrorMessage);
     }
 
-    private Task WaitForGateAsync() =>
-        FpgaTestRig.WaitUntilAsync(() => _rig.Transport.Received.Any(command => command.StartsWith("GATE ", StringComparison.Ordinal)), "se abre la compuerta");
+    private Task WaitForGateAsync(int count = 1) =>
+        FpgaTestRig.WaitUntilAsync(() => _rig.Transport.Received.Count(command => command.StartsWith("GATE ", StringComparison.Ordinal)) >= count, $"se abre la compuerta {count}");
 }

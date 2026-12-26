@@ -247,6 +247,12 @@ public interface IFpgaCounterClient : IAsyncDisposable, IDisposable
     /// <summary>Último error para mostrar, o <c>null</c>.</summary>
     string? LastError { get; }
 
+    /// <summary>
+    /// <c>true</c> mientras hay una compuerta abierta por la app (<c>GATE</c> aceptado y aún sin <c>!FIN</c>, <c>CLR</c> ni
+    /// paso a MANUAL). Con ella abierta no se cambia la configuración de los canales.
+    /// </summary>
+    bool IsGateOpen { get; }
+
     /// <summary><c>true</c> si se usa el transporte simulado.</summary>
     bool IsSimulated { get; }
 
