@@ -72,6 +72,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     private readonly ILogger<AcquisitionPageViewModel> _logger;
     private readonly FpgaFilterLimitMonitor? _filterLimitMonitor;
     private List<FpgaMeasurementTrace> _fpgaConfigurations = [];
+    private bool _hasUnrecordedFpgaRows;
     private CancellationTokenSource? _measurementCancellation;
     private Task? _measurementTask;
     private SeriesSettings? _lockedSettings;
@@ -1082,20 +1083,19 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
 
     /// <summary>
     /// Guarda la configuración del FPGA con que se va a medir (fuente, flanco, filtro y ppm) si es nueva, para el borrador y
-    /// los metadatos de la exportación.
+    /// los metadatos de la exportación. Si se reanudó un borrador de la v3.0 con filas del FPGA ya medidas, las marca como
+    /// «no registradas» para no atribuirles esta configuración (<see cref="CalibrationDocument.WithFpgaTrace"/>, QA7-002).
     /// </summary>
     private void RecordFpgaConfiguration()
     {
-        if (!UsesFpga || _fpgaClient?.AppliedSettings is not { } applied)
+        if (!UsesFpga || _fpgaClient?.AppliedSettings is not { } applied || BuildDocument() is not { } document)
         {
             return;
         }
 
-        FpgaMeasurementTrace trace = FpgaMeasurementTrace.From(applied);
-        if (!_fpgaConfigurations.Any(existing => existing.SameAs(trace)))
-        {
-            _fpgaConfigurations.Add(trace);
-        }
+        CalibrationDocument traced = document.WithFpgaTrace(FpgaMeasurementTrace.From(applied));
+        _fpgaConfigurations = traced.FpgaConfigurations.ToList();
+        _hasUnrecordedFpgaRows = traced.HasUnrecordedFpgaRows;
     }
 
     private void OnFilterLimitChanged(object? sender, EventArgs e) => _dispatcher.Post(() =>
@@ -1161,6 +1161,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             {
                 Counters = _selectedCounterSelection,
                 FpgaConfigurations = _fpgaConfigurations.ToList(),
+                HasUnrecordedFpgaRows = _hasUnrecordedFpgaRows,
             };
     }
 
@@ -1231,6 +1232,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
     {
         _lockedSettings = null;
         _fpgaConfigurations = [];
+        _hasUnrecordedFpgaRows = false;
         ProcedureNotesText = null;
         LastStartSkewText = null;
         RaiseSettingsLockChanged();
@@ -1278,6 +1280,7 @@ public sealed partial class AcquisitionPageViewModel : ObservableObject, IDispos
             _selectedPoint = Points[^1];
             _lockedSettings = draft.Settings;
             _fpgaConfigurations = draft.FpgaConfigurations.ToList();
+            _hasUnrecordedFpgaRows = draft.HasUnrecordedFpgaRows;
             RaiseSettingsLockChanged();
             RaiseSelectedPointChanged();
             InfoText = Points.Count == 1

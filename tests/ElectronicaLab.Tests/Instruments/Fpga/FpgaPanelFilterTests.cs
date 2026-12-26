@@ -457,7 +457,7 @@ public sealed class FpgaPanelFilterTests : IDisposable
         await _panel.RestoreBoardCommand.ExecuteAsync(null);
 
         Assert.Null(_panel.ErrorMessage);
-        Assert.StartsWith("Se restauró la configuración guardada en la placa", _panel.InfoMessage, StringComparison.Ordinal);
+        Assert.StartsWith("Se restauró en la placa la configuración en uso", _panel.InfoMessage, StringComparison.Ordinal);
         Assert.Equal(3, _rig.Transport.SourceOf(2));
         Assert.Equal(20, _rig.Transport.FilterOf(1));
         Assert.Equal(20, _rig.Transport.FilterOf(2));
@@ -528,7 +528,7 @@ public sealed class FpgaPanelFilterTests : IDisposable
         await audit.FpgaBoardRestoredAsync(FpgaCounterSettings.Default, new FpgaRestoreOutcome(true, [], null));
 
         await log.Received(1).WriteAsync(
-            Arg.Is<AuditEvent>(entry => entry.Detail == "contador=FPGA; restaurar-placa=si; filtro-patron-ns=200; filtro-ibp-ns=200; fuente-patron=1; fuente-ibp=3"),
+            Arg.Is<AuditEvent>(entry => entry.Detail == "contador=FPGA; restaurar-placa=si; ppm=0; filtro-patron-ns=200; filtro-ibp-ns=200; fuente-patron=1; fuente-ibp=3"),
             Arg.Any<CancellationToken>());
     }
 

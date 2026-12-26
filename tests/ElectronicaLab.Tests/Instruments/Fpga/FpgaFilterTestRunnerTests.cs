@@ -106,8 +106,7 @@ public sealed class FpgaFilterTestRunnerTests : IDisposable
         await WaitForGateAsync();
 
         _rig.Transport.IsPortLost = true;
-        _rig.Clock.Advance(Duration + FpgaFilterTestRunner.GateEndMargin + TimeSpan.FromSeconds(1));
-        FpgaFilterTestResult result = await run;
+        FpgaFilterTestResult result = await _rig.AdvanceUntilDoneAsync(run, Duration + FpgaFilterTestRunner.GateEndMargin + TimeSpan.FromSeconds(1));
 
         Assert.Equal(FpgaFilterTestStatus.Failed, result.Status);
         Assert.False(result.Restore.Verified);

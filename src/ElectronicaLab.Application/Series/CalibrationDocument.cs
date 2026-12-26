@@ -121,6 +121,13 @@ public sealed record CalibrationDocument(SeriesSettings Settings, IReadOnlyList<
     /// </summary>
     public IReadOnlyList<FpgaMeasurementTrace> FpgaConfigurations { get; init; } = [];
 
+    /// <summary>
+    /// <c>true</c> si la calibración tiene filas del FPGA medidas sin traza (borrador de la v3.0 reanudado en la v3.1,
+    /// QA7-002): las configuraciones de <see cref="FpgaConfigurations"/> valen solo para las filas medidas después, y la
+    /// exportación lo indica. Campo opcional del formato 3 (falta en los borradores anteriores = <c>false</c>).
+    /// </summary>
+    public bool HasUnrecordedFpgaRows { get; init; }
+
     /// <summary>Contadores de la selección, en el orden fijo de las lecturas: FCA3100 y luego FPGA.</summary>
     [JsonIgnore]
     public IReadOnlyList<CounterKind> SelectedCounters => CountersOf(Counters);
@@ -132,6 +139,28 @@ public sealed record CalibrationDocument(SeriesSettings Settings, IReadOnlyList<
     /// <summary><c>true</c> si algún punto tiene alguna lectura completa.</summary>
     [JsonIgnore]
     public bool HasMeasuredRows => Points.Any(point => point.HasMeasuredRows);
+
+    /// <summary>
+    /// Añade la configuración del FPGA con que se va a medir (si no estaba ya). Si es la primera traza y ya hay lecturas
+    /// del FPGA completas, esas filas se midieron sin registrar su configuración (borrador de la v3.0): se marca
+    /// <see cref="HasUnrecordedFpgaRows"/> para que la traza nueva no se les atribuya (QA7-002).
+    /// </summary>
+    /// <param name="trace">Configuración aplicada al pulsar «Iniciar».</param>
+    /// <returns>Calibración con la traza.</returns>
+    /// <exception cref="ArgumentNullException">Si <paramref name="trace"/> es <c>null</c>.</exception>
+    public CalibrationDocument WithFpgaTrace(FpgaMeasurementTrace trace)
+    {
+        ArgumentNullException.ThrowIfNull(trace);
+        IReadOnlyList<FpgaMeasurementTrace> traces = FpgaConfigurations ?? [];
+        if (traces.Any(existing => existing.SameAs(trace)))
+        {
+            return this;
+        }
+
+        bool unrecorded = HasUnrecordedFpgaRows
+            || (traces.Count == 0 && Points.Any(point => point.CompletedReadingsFor(CounterKind.Fpga).Any()));
+        return this with { FpgaConfigurations = [.. traces, trace], HasUnrecordedFpgaRows = unrecorded };
+    }
 
     /// <summary>Contadores de una selección, en el orden fijo FCA3100, FPGA.</summary>
     /// <param name="selection">Selección.</param>

@@ -556,14 +556,18 @@ public sealed partial class FpgaConnectionViewModel : ObservableObject, IDialogV
 
     /// <summary>
     /// «Restaurar configuración de la placa»: <c>CLR</c> si hay una compuerta abierta (un <c>ERR 3</c> en MANUAL se tolera),
-    /// reaplica la fuente, el flanco y el filtro guardados de los dos canales, los comprueba con <c>CH?</c>, actualiza
+    /// reaplica la configuración en uso (<see cref="IFpgaCounterClient.AppliedSettings"/>, o la guardada si no hay ninguna
+    /// aplicada): fuente, flanco y filtro de los dos canales, los comprueba con <c>CH?</c>, actualiza
     /// <see cref="BoardSummaryText"/> y lo audita. El resultado va a <see cref="InfoMessage"/> (comprobado) o a
     /// <see cref="ErrorMessage"/> (no se pudo comprobar).
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanRestoreBoard))]
     private Task RestoreBoardAsync() => RunAsync("Restaurando la configuración de la placa…", async token =>
     {
-        FpgaCounterSettings saved = _savedSettings;
+        // La configuración EN USO (la del cliente, con su ppm), igual que «Probar filtro» (QA7-001): lo leído del disco
+        // puede ser el valor por defecto (fpga.json ilegible) o el anterior a un «Guardar» que falló al escribir.
+        FpgaCounterSettings? applied = _client.AppliedSettings;
+        FpgaCounterSettings saved = applied ?? _savedSettings;
         bool clearFirst = _client.IsGateOpen;
         try
         {
@@ -586,7 +590,9 @@ public sealed partial class FpgaConnectionViewModel : ObservableObject, IDialogV
         await _audit.FpgaBoardRestoredAsync(saved, outcome, CancellationToken.None).ConfigureAwait(true);
         if (outcome.Verified)
         {
-            InfoMessage = "Se restauró la configuración guardada en la placa (fuente, flanco y filtro de los dos canales, comprobados con CH?)."
+            InfoMessage = (applied is not null
+                    ? "Se restauró en la placa la configuración en uso (fuente, flanco y filtro de los dos canales, comprobados con CH?)."
+                    : "Se restauró en la placa la configuración guardada en el disco, porque no había ninguna aplicada en esta conexión (fuente, flanco y filtro de los dos canales, comprobados con CH?).")
                 + (_client.Mode == FpgaMode.Manual ? " El selector está en MANUAL: ponlo en AUTO para medir." : string.Empty);
         }
         else

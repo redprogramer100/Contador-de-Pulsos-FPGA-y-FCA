@@ -131,6 +131,12 @@ internal static class SeriesTableLayout
     /// <summary>Valor de los metadatos del FPGA cuando la medición no guardó su configuración (borrador de la v3.0).</summary>
     public const string NotRecordedText = "— (no registrado al medir, borrador de la v3.0)";
 
+    /// <summary>
+    /// Prefijo de los metadatos del FPGA cuando un borrador de la v3.0 se reanudó en la v3.1: las filas anteriores se
+    /// midieron sin registrar la configuración; los valores que siguen valen solo para las filas nuevas (QA7-002).
+    /// </summary>
+    public const string MixedNotRecordedText = "— (no registrado para las filas medidas en la v3.0)";
+
     /// <summary>Clave de los metadatos: filtro de ruido del canal del patrón del FPGA [ns].</summary>
     public const string FpgaReferenceFilterKey = "Filtro de ruido del FPGA, patrón [ns]";
 
@@ -216,12 +222,19 @@ internal static class SeriesTableLayout
         IReadOnlyList<FpgaMeasurementTrace> traces = source.Traces;
         return
         [
-            (FpgaReferenceFilterKey, FilterValue(traces.Select(trace => trace.Reference))),
-            (FpgaUnderTestFilterKey, FilterValue(traces.Select(trace => trace.UnderTest))),
-            (FpgaReferenceInputKey, InputText(traces.Select(trace => trace.Reference))),
-            (FpgaUnderTestInputKey, InputText(traces.Select(trace => trace.UnderTest))),
+            (FpgaReferenceFilterKey, Mixed(source, FilterValue(traces.Select(trace => trace.Reference)))),
+            (FpgaUnderTestFilterKey, Mixed(source, FilterValue(traces.Select(trace => trace.UnderTest)))),
+            (FpgaReferenceInputKey, Mixed(source, InputText(traces.Select(trace => trace.Reference)))),
+            (FpgaUnderTestInputKey, Mixed(source, InputText(traces.Select(trace => trace.UnderTest)))),
         ];
     }
+
+    /// <summary>
+    /// Con filas de la v3.0 sin traza, el valor empieza por <see cref="MixedNotRecordedText"/> (texto, no número: así un
+    /// programa que lea el filtro como número no toma el de las filas nuevas por el de todas).
+    /// </summary>
+    private static object Mixed(FpgaTraceSource source, object value) =>
+        source.HasUnrecordedRows ? MixedNotRecordedText + "; " + Convert.ToString(value, CultureInfo.CurrentCulture) : value;
 
     /// <summary>Cabecera del Excel («Resumen»): <see cref="DocumentHeader"/> seguida de <see cref="FpgaTraceHeader"/>.</summary>
     /// <param name="calibration">Calibración.</param>
@@ -241,7 +254,7 @@ internal static class SeriesTableLayout
         IReadOnlyList<FpgaMeasurementTrace> saved = calibration.FpgaConfigurations ?? [];
         if (saved.Count > 0)
         {
-            return new FpgaTraceSource(saved, NotRecorded: false);
+            return new FpgaTraceSource(saved, NotRecorded: false, calibration.HasUnrecordedFpgaRows);
         }
 
         if (calibration.Points.Any(point => point.CompletedReadingsFor(CounterKind.Fpga).Any()))
@@ -411,6 +424,9 @@ internal static class SeriesTableLayout
         _ => "Pendiente",
     };
 
-    /// <summary>Configuraciones del FPGA para los metadatos, o <c>NotRecorded</c> si se midió sin guardarlas.</summary>
-    private sealed record FpgaTraceSource(IReadOnlyList<FpgaMeasurementTrace> Traces, bool NotRecorded);
+    /// <summary>
+    /// Configuraciones del FPGA para los metadatos, o <c>NotRecorded</c> si se midió sin guardarlas. <c>HasUnrecordedRows</c>:
+    /// hay además filas de la v3.0 sin traza (las configuraciones valen solo para las filas nuevas).
+    /// </summary>
+    private sealed record FpgaTraceSource(IReadOnlyList<FpgaMeasurementTrace> Traces, bool NotRecorded, bool HasUnrecordedRows = false);
 }

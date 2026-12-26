@@ -37,7 +37,7 @@ public interface IInstrumentSettingsAudit
 
     /// <summary>
     /// Registra «Restaurar configuración de la placa» del FPGA como <see cref="AuditEventType.InstrumentSettingsChanged"/>
-    /// (detalle «contador=FPGA; restaurar-placa=si; filtro-patron-ns=200; filtro-ibp-ns=200; fuente-patron=1; fuente-ibp=3»).
+    /// (detalle «contador=FPGA; restaurar-placa=si; ppm=-16; filtro-patron-ns=200; filtro-ibp-ns=200; fuente-patron=1; fuente-ibp=3»).
     /// </summary>
     /// <param name="saved">Configuración que se reaplicó.</param>
     /// <param name="outcome">Resultado de la restauración.</param>
@@ -116,7 +116,7 @@ public sealed class InstrumentSettingsAudit : IInstrumentSettingsAudit
         ArgumentNullException.ThrowIfNull(outcome);
         string detail = string.Create(
             CultureInfo.InvariantCulture,
-            $"restaurar-placa={outcome.AuditCode()}; filtro-patron-ns={saved.Reference.FilterCycles * FpgaNoiseFilter.CycleNanoseconds}; filtro-ibp-ns={saved.UnderTest.FilterCycles * FpgaNoiseFilter.CycleNanoseconds}; fuente-patron={saved.Reference.Source}; fuente-ibp={saved.UnderTest.Source}");
+            $"restaurar-placa={outcome.AuditCode()}; ppm={saved.TimeBaseCorrectionPpm:0.###}; filtro-patron-ns={saved.Reference.FilterCycles * FpgaNoiseFilter.CycleNanoseconds}; filtro-ibp-ns={saved.UnderTest.FilterCycles * FpgaNoiseFilter.CycleNanoseconds}; fuente-patron={saved.Reference.Source}; fuente-ibp={saved.UnderTest.Source}");
         return WriteAsync(detail, cancellationToken);
     }
 

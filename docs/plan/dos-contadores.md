@@ -525,6 +525,22 @@ Fuente: guía del firmware (`codigo FPGA/.../docs/guia_programa_csharp.md` §0, 
 9. Filtro en ns (QA6-003, QA6-009): redondeo al par como `NDesdeNs` de la guía (205 → 200 ns, 215 → 220 ns); se admite el
    separador de miles de la cultura («1.000», «2.550» en es-BO) y decimales de 1–2 cifras; se rechaza lo ambiguo (3 cifras
    tras un separador que no es el de miles) y los decimales por debajo de 10 ns. El límite se muestra como «2550 ns».
+10. Borrador v3.0 reanudado en la v3.1 (QA7-002). **Decisión: marca de «configuración mixta» a nivel de documento**, no
+   traza por fila. Al pulsar «Iniciar», `CalibrationDocument.WithFpgaTrace` añade la configuración aplicada; si es la
+   primera traza y ya hay lecturas del FPGA completas (filas medidas en la v3.0, sin `CH:FILT`), fija
+   `CalibrationDocument.HasUnrecordedFpgaRows = true` (campo opcional del formato 3: falta en los borradores anteriores =
+   `false`; se guarda en el borrador y la v3.0 lo ignora). La exportación muestra entonces en los 4 metadatos
+   «— (no registrado para las filas medidas en la v3.0); 200» (texto, no número), es decir, la configuración solo vale
+   para las filas nuevas. Por qué así: es veraz con un solo `bool`, no cambia el formato de las filas ni la tabla del CSV
+   (sigue idéntica a la v3.0 hasta la última fila) y no obliga a decidir a qué fila pertenece cada traza. La traza por
+   fila (QA6-011) sigue pendiente; si se hace, esta marca se puede derivar de las filas sin traza. Si el usuario vuelve a
+   medir todas las filas antiguas, la marca se mantiene (conservador: nunca afirma una configuración no registrada).
+11. Correcciones QA7: «Restaurar configuración de la placa» restaura la configuración **en uso**
+   (`IFpgaCounterClient.AppliedSettings`, con su ppm), igual que «Probar filtro»; solo si no hay ninguna aplicada usa la
+   guardada en el disco y lo dice. La auditoría incluye `ppm=` (QA7-001). `FpgaPulseCounter.PrepareGateAsync` vuelve a
+   leer `CH?` tras reaplicar y, si la placa sigue sin coincidir, no mide la fila (QA7-003). Si el `!MODO MAN` llega
+   entre el OK del `GATE` y la espera del `!FIN`, `WaitForGateEndAsync` da el aviso de MANUAL (QA7-004). Las esperas del
+   `!FIN` que fallan se marcan como observadas para no dejar «excepciones no observadas» en el log (QA7-005).
 
 ### 16.3 Propiedades para la vista (sin XAML todavía)
 Panel `FpgaConnectionViewModel`: `FilterPresets`, `SelectedReferenceFilterPreset` / `SelectedUnderTestFilterPreset`,

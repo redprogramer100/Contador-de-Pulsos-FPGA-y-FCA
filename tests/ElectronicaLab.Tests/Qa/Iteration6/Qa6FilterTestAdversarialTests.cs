@@ -207,8 +207,7 @@ public sealed class Qa6FilterTestAdversarialTests : IDisposable
 
         // Act: apagado y encendido de la placa a mitad de la prueba (filtro a 0, sin !FIN)
         _rig.Transport.PowerCycle();
-        _rig.Clock.Advance(Duration + FpgaFilterTestRunner.GateEndMargin + TimeSpan.FromSeconds(1));
-        FpgaFilterTestResult result = await run.WaitAsync(TimeSpan.FromSeconds(10));
+        FpgaFilterTestResult result = await _rig.AdvanceUntilDoneAsync(run, Duration + FpgaFilterTestRunner.GateEndMargin + TimeSpan.FromSeconds(1));
 
         // Assert
         Assert.NotEqual(FpgaFilterTestStatus.Completed, result.Status);
@@ -251,8 +250,7 @@ public sealed class Qa6FilterTestAdversarialTests : IDisposable
 
         // Act
         _rig.Transport.IsPortLost = true;
-        _rig.Clock.Advance(Duration + FpgaFilterTestRunner.GateEndMargin + TimeSpan.FromSeconds(1));
-        FpgaFilterTestResult result = await run.WaitAsync(TimeSpan.FromSeconds(10));
+        FpgaFilterTestResult result = await _rig.AdvanceUntilDoneAsync(run, Duration + FpgaFilterTestRunner.GateEndMargin + TimeSpan.FromSeconds(1));
 
         // Assert: no verificado y el cliente no está «Conectado»: preparar una fila falla en vez de medir mal
         Assert.False(result.Restore.Verified);

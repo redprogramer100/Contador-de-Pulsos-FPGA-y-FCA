@@ -118,10 +118,30 @@ public sealed class FpgaPulseCounter : IPulseCounter
         if (mismatch)
         {
             await _client.ApplySettingsAsync(settings, cancellationToken).ConfigureAwait(false);
+            await EnsureBoardAppliedAsync(settings, cancellationToken).ConfigureAwait(false);
         }
 
         _gateMilliseconds = milliseconds;
         _prepared = settings;
+    }
+
+    /// <summary>
+    /// Vuelve a leer los dos canales con <c>CH?</c> después de reaplicar (QA7-003): una placa que responde <c>OK</c> a los
+    /// <c>CH:</c> pero no los aplica mediría con la fuente, el flanco o el filtro equivocados sin que nada lo indique.
+    /// </summary>
+    /// <param name="settings">Configuración que se acaba de reaplicar.</param>
+    /// <param name="cancellationToken">Cancelación.</param>
+    /// <exception cref="InstrumentException">Si la placa sigue sin coincidir con la configuración.</exception>
+    private async Task EnsureBoardAppliedAsync(FpgaCounterSettings settings, CancellationToken cancellationToken)
+    {
+        FpgaChannelSettings reference = await _client.ReadChannelAsync(settings.Reference.Channel, cancellationToken).ConfigureAwait(false);
+        FpgaChannelSettings underTest = await _client.ReadChannelAsync(settings.UnderTest.Channel, cancellationToken).ConfigureAwait(false);
+        if (!SameHardware(reference, settings.Reference) || !SameHardware(underTest, settings.UnderTest))
+        {
+            throw new InstrumentException(
+                InstrumentErrorKind.InvalidState,
+                "La placa no aplicó la configuración de los canales (fuente, flanco o filtro de ruido) al comprobarla con CH?, así que no se midió esta fila. Pulsa «Restaurar configuración de la placa» en «Conexión contador FPGA» o desconecta y vuelve a conectar el contador FPGA.");
+        }
     }
 
     /// <inheritdoc />
