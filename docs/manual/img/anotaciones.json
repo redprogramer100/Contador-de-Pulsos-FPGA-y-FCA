@@ -1,0 +1,2529 @@
+[
+  {
+    "imagen": "01-login.png",
+    "ancho": 980,
+    "alto": 620,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 720,
+        "y": 260,
+        "caja": {
+          "x": 544,
+          "y": 239,
+          "ancho": 352,
+          "alto": 42
+        },
+        "nombre": "Usuario",
+        "descripcion": "Escribe tu nombre de usuario del laboratorio (por ejemplo, tecnico1)."
+      },
+      {
+        "n": 2,
+        "x": 720,
+        "y": 340,
+        "caja": {
+          "x": 544,
+          "y": 319,
+          "ancho": 352,
+          "alto": 42
+        },
+        "nombre": "Contraseña",
+        "descripcion": "Escribe tu contraseña. El ojo de la derecha la muestra un momento para comprobar que la escribiste bien."
+      },
+      {
+        "n": 3,
+        "x": 816,
+        "y": 380,
+        "caja": {
+          "x": 735,
+          "y": 369,
+          "ancho": 161,
+          "alto": 22
+        },
+        "nombre": "¿Olvidaste tu contraseña?",
+        "descripcion": "Abre la recuperación de la contraseña: con un código que llega a tu correo o con uno de tus códigos de recuperación."
+      },
+      {
+        "n": 4,
+        "x": 720,
+        "y": 434,
+        "caja": {
+          "x": 544,
+          "y": 410,
+          "ancho": 352,
+          "alto": 46
+        },
+        "nombre": "Ingresar",
+        "descripcion": "Entra en la aplicación (también con la tecla Enter). Si te equivocas varias veces seguidas, la cuenta se bloquea unos minutos por seguridad."
+      },
+      {
+        "n": 5,
+        "x": 720,
+        "y": 490,
+        "caja": {
+          "x": 544,
+          "y": 482,
+          "ancho": 352,
+          "alto": 16
+        },
+        "nombre": "Cuentas de usuario",
+        "descripcion": "No hay usuarios ni contraseñas por defecto: las cuentas las crea el administrador del laboratorio."
+      },
+      {
+        "n": 6,
+        "x": 231,
+        "y": 579,
+        "caja": {
+          "x": 45,
+          "y": 571,
+          "ancho": 372,
+          "alto": 16
+        },
+        "nombre": "Versión instalada",
+        "descripcion": "Número de versión de la aplicación. Indícalo si informas un problema a soporte."
+      }
+    ]
+  },
+  {
+    "imagen": "02-recuperar-contrasena.png",
+    "ancho": 520,
+    "alto": 460,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 95,
+        "y": 127,
+        "caja": {
+          "x": 66,
+          "y": 118,
+          "ancho": 57,
+          "alto": 18
+        },
+        "nombre": "Pasos de la recuperación",
+        "descripcion": "Paso 1: indicas tu correo. Paso 2: escribes el código recibido y eliges una contraseña nueva."
+      },
+      {
+        "n": 2,
+        "x": 260,
+        "y": 235,
+        "caja": {
+          "x": 33,
+          "y": 214,
+          "ancho": 454,
+          "alto": 42
+        },
+        "nombre": "Correo electrónico",
+        "descripcion": "Escribe el correo registrado en tu cuenta."
+      },
+      {
+        "n": 3,
+        "x": 260,
+        "y": 296,
+        "caja": {
+          "x": 33,
+          "y": 274,
+          "ancho": 454,
+          "alto": 44
+        },
+        "nombre": "Enviar código",
+        "descripcion": "Envía a tu correo un código de 8 dígitos, válido 15 minutos. Necesita que el administrador haya configurado el correo (SMTP)."
+      },
+      {
+        "n": 4,
+        "x": 215,
+        "y": 343,
+        "caja": {
+          "x": 33,
+          "y": 332,
+          "ancho": 365,
+          "alto": 22
+        },
+        "nombre": "Usar un código de recuperación",
+        "descripcion": "Si no tienes el correo a mano, usa uno de los códigos de recuperación que guardaste al crear la cuenta. Cada código sirve una sola vez."
+      },
+      {
+        "n": 5,
+        "x": 432,
+        "y": 413,
+        "caja": {
+          "x": 377,
+          "y": 393,
+          "ancho": 110,
+          "alto": 40
+        },
+        "nombre": "Cancelar",
+        "descripcion": "Cierra la ventana sin cambiar nada."
+      }
+    ]
+  },
+  {
+    "imagen": "03-carga.png",
+    "ancho": 600,
+    "alto": 380,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 300,
+        "y": 286,
+        "caja": {
+          "x": 41,
+          "y": 283,
+          "ancho": 518,
+          "alto": 6
+        },
+        "nombre": "Barra de progreso",
+        "descripcion": "La aplicación prepara la base de datos, los equipos y el panel. Espera a que llegue al 100 %; no hace falta tocar nada."
+      },
+      {
+        "n": 2,
+        "x": 277,
+        "y": 308,
+        "caja": {
+          "x": 41,
+          "y": 299,
+          "ancho": 472,
+          "alto": 18
+        },
+        "nombre": "Qué se está preparando",
+        "descripcion": "Describe el paso de la carga que se está haciendo en este momento."
+      },
+      {
+        "n": 3,
+        "x": 544,
+        "y": 308,
+        "caja": {
+          "x": 529,
+          "y": 299,
+          "ancho": 30,
+          "alto": 18
+        },
+        "nombre": "Porcentaje",
+        "descripcion": "Avance de la carga en porcentaje."
+      },
+      {
+        "n": 4,
+        "x": 528,
+        "y": 347,
+        "caja": {
+          "x": 497,
+          "y": 339,
+          "ancho": 62,
+          "alto": 15
+        },
+        "nombre": "Versión",
+        "descripcion": "Versión instalada de la aplicación."
+      }
+    ]
+  },
+  {
+    "imagen": "04-panel-principal.png",
+    "ancho": 1366,
+    "alto": 768,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 124,
+        "y": 163,
+        "caja": {
+          "x": 17,
+          "y": 143,
+          "ancho": 215,
+          "alto": 40
+        },
+        "nombre": "Calibración",
+        "descripcion": "Sección de trabajo: aquí está el asistente de calibración de 3 pasos."
+      },
+      {
+        "n": 2,
+        "x": 124,
+        "y": 246,
+        "caja": {
+          "x": 17,
+          "y": 226,
+          "ancho": 215,
+          "alto": 40
+        },
+        "nombre": "Contador FCA3100",
+        "descripcion": "Abre la conexión y la configuración detallada del contador Tektronix FCA3100."
+      },
+      {
+        "n": 3,
+        "x": 124,
+        "y": 286,
+        "caja": {
+          "x": 17,
+          "y": 266,
+          "ancho": 215,
+          "alto": 40
+        },
+        "nombre": "Contador FPGA",
+        "descripcion": "Abre la conexión del contador FPGA: puerto, filtro de ruido, estado de la placa y diagnóstico."
+      },
+      {
+        "n": 4,
+        "x": 124,
+        "y": 326,
+        "caja": {
+          "x": 17,
+          "y": 306,
+          "ancho": 215,
+          "alto": 40
+        },
+        "nombre": "Configuración de patrones",
+        "descripcion": "Biblioteca de patrones e instrumentos auxiliares: certificados, polinomio MFp(Q), puntos y vigencias."
+      },
+      {
+        "n": 5,
+        "x": 1082,
+        "y": 80,
+        "caja": {
+          "x": 822,
+          "y": 66,
+          "ancho": 520,
+          "alto": 28
+        },
+        "nombre": "Pasos del asistente",
+        "descripcion": "Muestra en qué paso estás (1 Conexión y adquisición, 2 MF y error, 3 Incertidumbre). Los pasos terminados se marcan en verde."
+      },
+      {
+        "n": 6,
+        "x": 807,
+        "y": 421,
+        "caja": {
+          "x": 273,
+          "y": 121,
+          "ancho": 1069,
+          "alto": 600
+        },
+        "nombre": "Área de trabajo",
+        "descripcion": "Contenido del paso actual. En el paso 1 se configura la serie y se mide."
+      },
+      {
+        "n": 7,
+        "x": 150,
+        "y": 534,
+        "caja": {
+          "x": 80,
+          "y": 525,
+          "ancho": 139,
+          "alto": 18
+        },
+        "nombre": "Usuario de la sesión",
+        "descripcion": "Nombre y rol del usuario que tiene la sesión abierta."
+      },
+      {
+        "n": 8,
+        "x": 124,
+        "y": 604,
+        "caja": {
+          "x": 17,
+          "y": 584,
+          "ancho": 215,
+          "alto": 40
+        },
+        "nombre": "Correo (SMTP)",
+        "descripcion": "Solo administradores: servidor de correo para enviar los códigos de recuperación y los avisos de seguridad."
+      },
+      {
+        "n": 9,
+        "x": 124,
+        "y": 644,
+        "caja": {
+          "x": 17,
+          "y": 624,
+          "ancho": 215,
+          "alto": 40
+        },
+        "nombre": "Cambiar contraseña",
+        "descripcion": "Cambia tu contraseña; te pedirá la actual."
+      },
+      {
+        "n": 10,
+        "x": 124,
+        "y": 701,
+        "caja": {
+          "x": 17,
+          "y": 681,
+          "ancho": 215,
+          "alto": 40
+        },
+        "nombre": "Cerrar sesión",
+        "descripcion": "Termina tu sesión. La sesión también se cierra sola tras 15 minutos sin actividad (salvo durante una medición)."
+      },
+      {
+        "n": 11,
+        "x": 80,
+        "y": 753,
+        "caja": {
+          "x": 17,
+          "y": 745,
+          "ancho": 126,
+          "alto": 16
+        },
+        "nombre": "Barra de estado",
+        "descripcion": "Estado de cada contador en uso y mensaje de lo que está pasando. Los atajos F5 (iniciar) y F6 (parar) aparecen a la derecha."
+      }
+    ]
+  },
+  {
+    "imagen": "05-paso1-conexion-adquisicion.png",
+    "ancho": 1366,
+    "alto": 768,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 412,
+        "y": 142,
+        "caja": {
+          "x": 359,
+          "y": 135,
+          "ancho": 106,
+          "alto": 14
+        },
+        "nombre": "Contador fijo",
+        "descripcion": "Con lecturas en la tabla, el contador elegido (aquí «Ambos») queda fijo. Para cambiarlo hay que usar «Restablecer todo»."
+      },
+      {
+        "n": 2,
+        "x": 1114,
+        "y": 176,
+        "caja": {
+          "x": 1046,
+          "y": 158,
+          "ancho": 135,
+          "alto": 36
+        },
+        "nombre": "Iniciar (F5)",
+        "descripcion": "Mide las filas pendientes del punto elegido."
+      },
+      {
+        "n": 3,
+        "x": 1257,
+        "y": 176,
+        "caja": {
+          "x": 1190,
+          "y": 158,
+          "ancho": 135,
+          "alto": 36
+        },
+        "nombre": "Parar (F6)",
+        "descripcion": "Detiene la medición y descarta la fila en curso."
+      },
+      {
+        "n": 4,
+        "x": 1114,
+        "y": 220,
+        "caja": {
+          "x": 1046,
+          "y": 202,
+          "ancho": 135,
+          "alto": 36
+        },
+        "nombre": "Terminar",
+        "descripcion": "Cierra el punto elegido con las filas que ya están completas."
+      },
+      {
+        "n": 5,
+        "x": 1257,
+        "y": 220,
+        "caja": {
+          "x": 1190,
+          "y": 202,
+          "ancho": 135,
+          "alto": 36
+        },
+        "nombre": "Exportar",
+        "descripcion": "Guarda las mediciones de todos los puntos en Excel (.xlsx) o CSV."
+      },
+      {
+        "n": 6,
+        "x": 1114,
+        "y": 264,
+        "caja": {
+          "x": 1046,
+          "y": 246,
+          "ancho": 135,
+          "alto": 36
+        },
+        "nombre": "Restablecer punto",
+        "descripcion": "Borra las filas del punto elegido para volver a medirlo (pide confirmación). Los demás puntos no cambian."
+      },
+      {
+        "n": 7,
+        "x": 1257,
+        "y": 264,
+        "caja": {
+          "x": 1190,
+          "y": 246,
+          "ancho": 135,
+          "alto": 36
+        },
+        "nombre": "Siguiente",
+        "descripcion": "Pasa a «MF y error». Solo se puede cuando todos los puntos están medidos y con temperaturas y presiones."
+      },
+      {
+        "n": 8,
+        "x": 602,
+        "y": 382,
+        "caja": {
+          "x": 282,
+          "y": 350,
+          "ancho": 641,
+          "alto": 62
+        },
+        "nombre": "Puntos de caudal",
+        "descripcion": "Cada tarjeta es un caudal (P1, P2, P3…) con su caudal medio y su estado. Haz clic en una para ver sus filas."
+      },
+      {
+        "n": 9,
+        "x": 1054,
+        "y": 382,
+        "caja": {
+          "x": 933,
+          "y": 358,
+          "ancho": 243,
+          "alto": 46
+        },
+        "nombre": "Siguiente caudal",
+        "descripcion": "Agrega un punto nuevo (máximo 10). Ajusta la línea de flujo al nuevo caudal y, cuando esté estable, pulsa «Iniciar»."
+      },
+      {
+        "n": 10,
+        "x": 1262,
+        "y": 366,
+        "caja": {
+          "x": 1192,
+          "y": 350,
+          "ancho": 141,
+          "alto": 30
+        },
+        "nombre": "Eliminar punto / Restablecer todo",
+        "descripcion": "«Eliminar punto» quita el punto elegido; «Restablecer todo» borra toda la calibración para empezar de nuevo. Ambos piden confirmación."
+      },
+      {
+        "n": 11,
+        "x": 807,
+        "y": 587,
+        "caja": {
+          "x": 273,
+          "y": 454,
+          "ancho": 1069,
+          "alto": 267
+        },
+        "nombre": "Tabla de mediciones",
+        "descripcion": "Una fila por repetición: pulsos, tiempo y caudal de cada contador (columnas azules FCA3100, moradas FPGA)."
+      },
+      {
+        "n": 12,
+        "x": 1099,
+        "y": 533,
+        "caja": {
+          "x": 1069,
+          "y": 518,
+          "ancho": 60,
+          "alto": 30
+        },
+        "nombre": "Temperaturas y presiones",
+        "descripcion": "Escribe a mano la temperatura y la presión del patrón y del IBP en cada fila. Son obligatorias para pasar al paso 2."
+      }
+    ]
+  },
+  {
+    "imagen": "05a-paso1-listo-para-medir.png",
+    "ancho": 1366,
+    "alto": 768,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 419,
+        "y": 178,
+        "caja": {
+          "x": 290,
+          "y": 158,
+          "ancho": 258,
+          "alto": 38
+        },
+        "nombre": "Selector de contador",
+        "descripcion": "Elige con qué se mide: FCA3100, FPGA o Ambos (los dos cuentan a la vez y después se comparan). Se bloquea en cuanto hay lecturas; para cambiarlo usa «Restablecer todo»."
+      },
+      {
+        "n": 2,
+        "x": 506,
+        "y": 146,
+        "caja": {
+          "x": 465,
+          "y": 138,
+          "ancho": 83,
+          "alto": 18
+        },
+        "nombre": "Aviso SIMULACIÓN",
+        "descripcion": "Aparece si algún contador funciona en modo simulación: los pulsos los genera la aplicación y no son una medición real."
+      },
+      {
+        "n": 3,
+        "x": 461,
+        "y": 216,
+        "caja": {
+          "x": 374,
+          "y": 207,
+          "ancho": 174,
+          "alto": 18
+        },
+        "nombre": "Estado del FCA3100",
+        "descripcion": "Indica si el FCA3100 está desconectado, conectado o armado (listo para contar). El punto verde indica que está listo."
+      },
+      {
+        "n": 4,
+        "x": 325,
+        "y": 249,
+        "caja": {
+          "x": 290,
+          "y": 233,
+          "ancho": 71,
+          "alto": 32
+        },
+        "nombre": "Buscar, Conectar y Armar",
+        "descripcion": "Pasos para dejar listo el FCA3100, en este orden: «Buscar» lo encuentra por USB, «Conectar» abre la comunicación y «Armar» lo prepara para contar pulsos."
+      },
+      {
+        "n": 5,
+        "x": 531,
+        "y": 249,
+        "caja": {
+          "x": 514,
+          "y": 233,
+          "ancho": 34,
+          "alto": 32
+        },
+        "nombre": "Configuración detallada del FCA3100",
+        "descripcion": "Abre el diálogo del FCA3100 (canales, disparo, filtros)."
+      },
+      {
+        "n": 6,
+        "x": 404,
+        "y": 296,
+        "caja": {
+          "x": 358,
+          "y": 278,
+          "ancho": 90,
+          "alto": 34
+        },
+        "nombre": "Estado del contador FPGA",
+        "descripcion": "«Listo para medir» cuando el FPGA está conectado, en AUTO y sin alarmas."
+      },
+      {
+        "n": 7,
+        "x": 502,
+        "y": 290,
+        "caja": {
+          "x": 457,
+          "y": 274,
+          "ancho": 91,
+          "alto": 32
+        },
+        "nombre": "Conexión…",
+        "descripcion": "Abre el diálogo del contador FPGA para conectarlo o revisar su configuración."
+      },
+      {
+        "n": 8,
+        "x": 788,
+        "y": 177,
+        "caja": {
+          "x": 718,
+          "y": 162,
+          "ancho": 138,
+          "alto": 30
+        },
+        "nombre": "Método",
+        "descripcion": "Masa–volumen o volumen–volumen, según el tipo de patrón."
+      },
+      {
+        "n": 9,
+        "x": 662,
+        "y": 245,
+        "caja": {
+          "x": 598,
+          "y": 227,
+          "ancho": 129,
+          "alto": 36
+        },
+        "nombre": "KF del patrón y del IBP",
+        "descripcion": "Factores K de cada medidor (pulsos por litro). Se admite coma o punto decimal."
+      },
+      {
+        "n": 10,
+        "x": 893,
+        "y": 245,
+        "caja": {
+          "x": 859,
+          "y": 227,
+          "ancho": 68,
+          "alto": 36
+        },
+        "nombre": "T y N",
+        "descripcion": "T: tiempo de cada medición en segundos. N: número de repeticiones por caudal. El procedimiento pide al menos 120 s y 4 repeticiones."
+      },
+      {
+        "n": 11,
+        "x": 1114,
+        "y": 176,
+        "caja": {
+          "x": 1046,
+          "y": 158,
+          "ancho": 135,
+          "alto": 36
+        },
+        "nombre": "Iniciar (F5)",
+        "descripcion": "Empieza a medir las filas del punto de caudal elegido."
+      }
+    ]
+  },
+  {
+    "imagen": "06-paso1-midiendo.png",
+    "ancho": 1366,
+    "alto": 768,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 647,
+        "y": 382,
+        "caja": {
+          "x": 568,
+          "y": 350,
+          "ancho": 158,
+          "alto": 62
+        },
+        "nombre": "Punto en medición",
+        "descripcion": "La tarjeta del punto que se está midiendo muestra un cronómetro y cuántas filas lleva."
+      },
+      {
+        "n": 2,
+        "x": 680,
+        "y": 436,
+        "caja": {
+          "x": 298,
+          "y": 427,
+          "ancho": 763,
+          "alto": 18
+        },
+        "nombre": "Mensaje de estado",
+        "descripcion": "Indica qué fila se está midiendo o qué hacer a continuación."
+      },
+      {
+        "n": 3,
+        "x": 360,
+        "y": 565,
+        "caja": {
+          "x": 334,
+          "y": 557,
+          "ancho": 52,
+          "alto": 16
+        },
+        "nombre": "Fila en curso (FCA3100)",
+        "descripcion": "«Contando…» con una barra de progreso y el tiempo que falta. Los pulsos aumentan en vivo."
+      },
+      {
+        "n": 4,
+        "x": 734,
+        "y": 565,
+        "caja": {
+          "x": 708,
+          "y": 557,
+          "ancho": 52,
+          "alto": 16
+        },
+        "nombre": "Fila en curso (FPGA)",
+        "descripcion": "El contador FPGA mide la misma fila en paralelo (columnas moradas)."
+      },
+      {
+        "n": 5,
+        "x": 734,
+        "y": 541,
+        "caja": {
+          "x": 690,
+          "y": 534,
+          "ancho": 87,
+          "alto": 14
+        },
+        "nombre": "Diferencia de arranque",
+        "descripcion": "Diferencia de tiempo con la que arrancaron los dos contadores en esa fila (solo con «Ambos»)."
+      },
+      {
+        "n": 6,
+        "x": 1257,
+        "y": 176,
+        "caja": {
+          "x": 1190,
+          "y": 158,
+          "ancho": 135,
+          "alto": 36
+        },
+        "nombre": "Parar (F6)",
+        "descripcion": "Detiene la medición y descarta la fila en curso."
+      },
+      {
+        "n": 7,
+        "x": 1114,
+        "y": 220,
+        "caja": {
+          "x": 1046,
+          "y": 202,
+          "ancho": 135,
+          "alto": 36
+        },
+        "nombre": "Terminar",
+        "descripcion": "Cierra el punto con las filas completas; la fila en curso se descarta."
+      },
+      {
+        "n": 8,
+        "x": 325,
+        "y": 210,
+        "caja": {
+          "x": 290,
+          "y": 194,
+          "ancho": 71,
+          "alto": 32
+        },
+        "nombre": "Controles bloqueados",
+        "descripcion": "Mientras se mide, la conexión, la serie y los demás puntos quedan bloqueados para no alterar la medición."
+      },
+      {
+        "n": 9,
+        "x": 1278,
+        "y": 436,
+        "caja": {
+          "x": 1217,
+          "y": 427,
+          "ancho": 122,
+          "alto": 18
+        },
+        "nombre": "Filas completas",
+        "descripcion": "Cuántas filas del punto ya están completas."
+      }
+    ]
+  },
+  {
+    "imagen": "07-paso2-mf-error.png",
+    "ancho": 1366,
+    "alto": 768,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 783,
+        "y": 156,
+        "caja": {
+          "x": 488,
+          "y": 136,
+          "ancho": 590,
+          "alto": 40
+        },
+        "nombre": "Patrón de la biblioteca",
+        "descripcion": "Elige el patrón con el que se midió. Su certificado y su polinomio MFp(Q) se usan en el cálculo; si el certificado está vencido aparece un aviso."
+      },
+      {
+        "n": 2,
+        "x": 807,
+        "y": 301,
+        "caja": {
+          "x": 273,
+          "y": 226,
+          "ancho": 1069,
+          "alto": 150
+        },
+        "nombre": "Resultados por contador",
+        "descripcion": "Para cada punto: MF ± U, error ± U y KF corregido con el FCA3100 y con el FPGA; la última columna es la diferencia de error entre los dos. Haz clic en una fila para ver su detalle."
+      },
+      {
+        "n": 3,
+        "x": 474,
+        "y": 408,
+        "caja": {
+          "x": 394,
+          "y": 399,
+          "ancho": 160,
+          "alto": 18
+        },
+        "nombre": "Punto en detalle",
+        "descripcion": "Punto de caudal cuyo detalle se muestra abajo."
+      },
+      {
+        "n": 4,
+        "x": 754,
+        "y": 408,
+        "caja": {
+          "x": 669,
+          "y": 388,
+          "ancho": 170,
+          "alto": 40
+        },
+        "nombre": "Ver detalle de",
+        "descripcion": "Elige qué contador (FCA3100 o FPGA) se detalla abajo."
+      },
+      {
+        "n": 5,
+        "x": 945,
+        "y": 408,
+        "caja": {
+          "x": 869,
+          "y": 395,
+          "ancho": 152,
+          "alto": 26
+        },
+        "nombre": "Pestañas del detalle",
+        "descripcion": "«Filas del punto», «Diferencias entre contadores» y «Avisos» del motor de cálculo."
+      },
+      {
+        "n": 6,
+        "x": 387,
+        "y": 481,
+        "caja": {
+          "x": 287,
+          "y": 465,
+          "ancho": 200,
+          "alto": 32
+        },
+        "nombre": "Factor del medidor (MF)",
+        "descripcion": "Promedio del MF de las filas del punto."
+      },
+      {
+        "n": 7,
+        "x": 570,
+        "y": 480,
+        "caja": {
+          "x": 533,
+          "y": 464,
+          "ancho": 75,
+          "alto": 32
+        },
+        "nombre": "Error",
+        "descripcion": "Error del IBP en porcentaje: E = (1 − MF)·100."
+      },
+      {
+        "n": 8,
+        "x": 866,
+        "y": 481,
+        "caja": {
+          "x": 770,
+          "y": 465,
+          "ancho": 192,
+          "alto": 32
+        },
+        "nombre": "KF corregido del IBP",
+        "descripcion": "Factor K que debería tener el IBP según esta calibración (pulsos/L)."
+      },
+      {
+        "n": 9,
+        "x": 1083,
+        "y": 455,
+        "caja": {
+          "x": 1008,
+          "y": 447,
+          "ancho": 150,
+          "alto": 15
+        },
+        "nombre": "Resumen de las filas",
+        "descripcion": "Media y desviación estándar de MF, error y KF corregido."
+      },
+      {
+        "n": 10,
+        "x": 807,
+        "y": 604,
+        "caja": {
+          "x": 273,
+          "y": 542,
+          "ancho": 1069,
+          "alto": 125
+        },
+        "nombre": "Tabla por fila",
+        "descripcion": "Correcciones por temperatura y presión (CTL, CPL), volúmenes corregidos, MF, KF y error de cada fila."
+      },
+      {
+        "n": 11,
+        "x": 338,
+        "y": 700,
+        "caja": {
+          "x": 273,
+          "y": 680,
+          "ancho": 130,
+          "alto": 40
+        },
+        "nombre": "Anterior",
+        "descripcion": "Vuelve al paso 1 sin perder datos."
+      },
+      {
+        "n": 12,
+        "x": 1266,
+        "y": 700,
+        "caja": {
+          "x": 1191,
+          "y": 680,
+          "ancho": 150,
+          "alto": 40
+        },
+        "nombre": "Siguiente",
+        "descripcion": "Pasa al paso 3, Incertidumbre."
+      }
+    ]
+  },
+  {
+    "imagen": "08-paso3-incertidumbre.png",
+    "ancho": 1366,
+    "alto": 768,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 429,
+        "y": 200,
+        "caja": {
+          "x": 290,
+          "y": 180,
+          "ancho": 278,
+          "alto": 40
+        },
+        "nombre": "Sensores",
+        "descripcion": "Elige los sensores de temperatura y presión usados en el patrón y en el IBP. Su incertidumbre entra en el presupuesto."
+      },
+      {
+        "n": 2,
+        "x": 402,
+        "y": 480,
+        "caja": {
+          "x": 322,
+          "y": 471,
+          "ancho": 160,
+          "alto": 18
+        },
+        "nombre": "Condiciones ambientales",
+        "descripcion": "Temperatura, humedad y presión del laboratorio al inicio y al final del punto. Desplaza este panel hacia abajo para verlas."
+      },
+      {
+        "n": 3,
+        "x": 976,
+        "y": 208,
+        "caja": {
+          "x": 610,
+          "y": 143,
+          "ancho": 731,
+          "alto": 130
+        },
+        "nombre": "Resultados por contador",
+        "descripcion": "MF ± U y error ± U de cada punto con cada contador. Haz clic en un punto para ver su resultado y su presupuesto."
+      },
+      {
+        "n": 4,
+        "x": 1243,
+        "y": 316,
+        "caja": {
+          "x": 1162,
+          "y": 298,
+          "ancho": 161,
+          "alto": 36
+        },
+        "nombre": "Exportar a Excel",
+        "descripcion": "Guarda en un archivo .xlsx el resumen, las mediciones, MF y error, el presupuesto de incertidumbre, la comparación de contadores y las gráficas."
+      },
+      {
+        "n": 5,
+        "x": 816,
+        "y": 362,
+        "caja": {
+          "x": 731,
+          "y": 342,
+          "ancho": 170,
+          "alto": 40
+        },
+        "nombre": "Ver detalle de",
+        "descripcion": "Elige qué contador se detalla."
+      },
+      {
+        "n": 6,
+        "x": 760,
+        "y": 403,
+        "caja": {
+          "x": 630,
+          "y": 387,
+          "ancho": 260,
+          "alto": 32
+        },
+        "nombre": "Resultado MF ± U",
+        "descripcion": "Factor del medidor con su incertidumbre expandida (k = 2)."
+      },
+      {
+        "n": 7,
+        "x": 1016,
+        "y": 405,
+        "caja": {
+          "x": 918,
+          "y": 392,
+          "ancho": 197,
+          "alto": 26
+        },
+        "nombre": "Error ± U",
+        "descripcion": "Error del IBP en porcentaje con su incertidumbre expandida."
+      },
+      {
+        "n": 8,
+        "x": 699,
+        "y": 465,
+        "caja": {
+          "x": 630,
+          "y": 457,
+          "ancho": 138,
+          "alto": 16
+        },
+        "nombre": "Detalle de la incertidumbre",
+        "descripcion": "Incertidumbre combinada uc, factor k, U y U relativa calculada e informada."
+      },
+      {
+        "n": 9,
+        "x": 726,
+        "y": 535,
+        "caja": {
+          "x": 614,
+          "y": 522,
+          "ancho": 224,
+          "alto": 26
+        },
+        "nombre": "Pestañas",
+        "descripcion": "«Presupuesto de incertidumbre» (fuentes, u(xi), coeficientes y aportes), «Diferencias entre contadores» y «Avisos del motor»."
+      },
+      {
+        "n": 10,
+        "x": 976,
+        "y": 619,
+        "caja": {
+          "x": 610,
+          "y": 559,
+          "ancho": 731,
+          "alto": 120
+        },
+        "nombre": "Presupuesto de incertidumbre",
+        "descripcion": "Cada fuente de incertidumbre con su tipo, distribución, contribución y porcentaje de aporte."
+      },
+      {
+        "n": 11,
+        "x": 807,
+        "y": 648,
+        "caja": {
+          "x": 273,
+          "y": 630,
+          "ancho": 1069,
+          "alto": 36
+        },
+        "nombre": "Validación FPGA frente al FCA3100",
+        "descripcion": "Sección plegable con la comparación de los dos contadores. Es solo informativa: no cambia los resultados."
+      },
+      {
+        "n": 12,
+        "x": 338,
+        "y": 700,
+        "caja": {
+          "x": 273,
+          "y": 680,
+          "ancho": 130,
+          "alto": 40
+        },
+        "nombre": "Anterior",
+        "descripcion": "Vuelve al paso 2 sin perder datos."
+      }
+    ]
+  },
+  {
+    "imagen": "08b-paso3-condiciones-ambientales.png",
+    "ancho": 1366,
+    "alto": 768,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 402,
+        "y": 272,
+        "caja": {
+          "x": 322,
+          "y": 262,
+          "ancho": 160,
+          "alto": 18
+        },
+        "nombre": "Punto",
+        "descripcion": "Punto de caudal al que corresponden las condiciones ambientales. Para cambiar de punto, haz clic en él en la tabla de la derecha."
+      },
+      {
+        "n": 2,
+        "x": 380,
+        "y": 382,
+        "caja": {
+          "x": 346,
+          "y": 366,
+          "ancho": 68,
+          "alto": 34
+        },
+        "nombre": "Inicio",
+        "descripcion": "Temperatura [°C], humedad relativa [%] y presión atmosférica [hPa] al empezar el punto."
+      },
+      {
+        "n": 3,
+        "x": 380,
+        "y": 422,
+        "caja": {
+          "x": 346,
+          "y": 405,
+          "ancho": 68,
+          "alto": 34
+        },
+        "nombre": "Final",
+        "descripcion": "Los mismos datos al terminar el punto. Deja la fila vacía si no la tomaste."
+      },
+      {
+        "n": 4,
+        "x": 356,
+        "y": 518,
+        "caja": {
+          "x": 290,
+          "y": 502,
+          "ancho": 134,
+          "alto": 34
+        },
+        "nombre": "Temperatura de referencia",
+        "descripcion": "Temperatura a la que se refieren los volúmenes (20 °C por defecto)."
+      },
+      {
+        "n": 5,
+        "x": 502,
+        "y": 518,
+        "caja": {
+          "x": 435,
+          "y": 502,
+          "ancho": 133,
+          "alto": 34
+        },
+        "nombre": "Factor de cobertura k",
+        "descripcion": "Multiplica la incertidumbre combinada; k = 2 corresponde a un nivel de confianza de aproximadamente 95 %."
+      },
+      {
+        "n": 6,
+        "x": 429,
+        "y": 575,
+        "caja": {
+          "x": 290,
+          "y": 547,
+          "ancho": 278,
+          "alto": 56
+        },
+        "nombre": "Piso de CMC",
+        "descripcion": "Aplica el valor mínimo de incertidumbre (CMC) de la planilla del laboratorio."
+      },
+      {
+        "n": 7,
+        "x": 976,
+        "y": 208,
+        "caja": {
+          "x": 610,
+          "y": 143,
+          "ancho": 731,
+          "alto": 130
+        },
+        "nombre": "Cambiar de punto",
+        "descripcion": "Haz clic en otro punto para escribir sus condiciones ambientales."
+      }
+    ]
+  },
+  {
+    "imagen": "09-paso3-validacion.png",
+    "ancho": 1366,
+    "alto": 768,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 807,
+        "y": 450,
+        "caja": {
+          "x": 274,
+          "y": 433,
+          "ancho": 1067,
+          "alto": 34
+        },
+        "nombre": "Cabecera de la validación",
+        "descripcion": "Pulsa para abrir o plegar la sección. Es informativa: sirve para ajustar el factor ppm del FPGA."
+      },
+      {
+        "n": 2,
+        "x": 326,
+        "y": 482,
+        "caja": {
+          "x": 291,
+          "y": 470,
+          "ancho": 70,
+          "alto": 22
+        },
+        "nombre": "Resumen / Fila a fila",
+        "descripcion": "Cambia entre el resumen y las diferencias de cada fila."
+      },
+      {
+        "n": 3,
+        "x": 610,
+        "y": 578,
+        "caja": {
+          "x": 288,
+          "y": 502,
+          "ancho": 643,
+          "alto": 152
+        },
+        "nombre": "Diferencias FPGA − FCA3100",
+        "descripcion": "Media y desviación de las diferencias de frecuencia (en ppm) y de pulsos (en %) entre los dos contadores."
+      },
+      {
+        "n": 4,
+        "x": 1150,
+        "y": 495,
+        "caja": {
+          "x": 986,
+          "y": 478,
+          "ancho": 329,
+          "alto": 34
+        },
+        "nombre": "Veredicto",
+        "descripcion": "«Cumple» si la media de la diferencia de frecuencia está dentro de la tolerancia (±50 ppm por defecto) en el patrón y en el IBP."
+      },
+      {
+        "n": 5,
+        "x": 1138,
+        "y": 558,
+        "caja": {
+          "x": 949,
+          "y": 533,
+          "ancho": 378,
+          "alto": 50
+        },
+        "nombre": "Corrección sugerida",
+        "descripcion": "Factor ppm orientativo para el FPGA. Si quieres usarlo, escríbelo a mano en «Conexión contador FPGA» y vuelve a medir."
+      },
+      {
+        "n": 6,
+        "x": 1052,
+        "y": 600,
+        "caja": {
+          "x": 949,
+          "y": 590,
+          "ancho": 206,
+          "alto": 22
+        },
+        "nombre": "Abrir «Conexión contador FPGA»",
+        "descripcion": "Abre el diálogo del FPGA para escribir el factor de corrección."
+      }
+    ]
+  },
+  {
+    "imagen": "10-dialogo-fca3100.png",
+    "ancho": 1180,
+    "alto": 728,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 1002,
+        "y": 68,
+        "caja": {
+          "x": 866,
+          "y": 58,
+          "ancho": 273,
+          "alto": 18
+        },
+        "nombre": "Estado del instrumento",
+        "descripcion": "Indica si el FCA3100 está desconectado, conectado o armado y en qué modo."
+      },
+      {
+        "n": 2,
+        "x": 165,
+        "y": 219,
+        "caja": {
+          "x": 48,
+          "y": 199,
+          "ancho": 234,
+          "alto": 40
+        },
+        "nombre": "Instrumento",
+        "descripcion": "Lista de instrumentos USB encontrados; elige el FCA3100."
+      },
+      {
+        "n": 3,
+        "x": 335,
+        "y": 219,
+        "caja": {
+          "x": 290,
+          "y": 199,
+          "ancho": 90,
+          "alto": 40
+        },
+        "nombre": "Buscar",
+        "descripcion": "Busca los instrumentos USB conectados."
+      },
+      {
+        "n": 4,
+        "x": 108,
+        "y": 310,
+        "caja": {
+          "x": 48,
+          "y": 290,
+          "ancho": 120,
+          "alto": 40
+        },
+        "nombre": "Conectar / Desconectar",
+        "descripcion": "Abre o cierra la comunicación con el instrumento elegido."
+      },
+      {
+        "n": 5,
+        "x": 214,
+        "y": 385,
+        "caja": {
+          "x": 48,
+          "y": 378,
+          "ancho": 332,
+          "alto": 15
+        },
+        "nombre": "Identidad del equipo",
+        "descripcion": "Fabricante, modelo, número de serie y firmware que informa el instrumento."
+      },
+      {
+        "n": 6,
+        "x": 602,
+        "y": 283,
+        "caja": {
+          "x": 438,
+          "y": 262,
+          "ancho": 330,
+          "alto": 42
+        },
+        "nombre": "Canal A (patrón)",
+        "descripcion": "Nombre del medidor conectado a la entrada A. Normalmente el patrón."
+      },
+      {
+        "n": 7,
+        "x": 472,
+        "y": 356,
+        "caja": {
+          "x": 442,
+          "y": 341,
+          "ancho": 61,
+          "alto": 30
+        },
+        "nombre": "Rango de la señal",
+        "descripcion": "Elige 0–5 V o 0–12 V según la salida de pulsos del medidor."
+      },
+      {
+        "n": 8,
+        "x": 471,
+        "y": 446,
+        "caja": {
+          "x": 442,
+          "y": 431,
+          "ancho": 58,
+          "alto": 30
+        },
+        "nombre": "Impedancia y acoplamiento",
+        "descripcion": "Normalmente 1 MΩ y DC."
+      },
+      {
+        "n": 9,
+        "x": 498,
+        "y": 518,
+        "caja": {
+          "x": 438,
+          "y": 497,
+          "ancho": 121,
+          "alto": 42
+        },
+        "nombre": "Disparo y flanco",
+        "descripcion": "Nivel de tensión (entre −5 V y +5 V) a partir del cual se cuenta un pulso, y si se cuenta en la subida o en la bajada."
+      },
+      {
+        "n": 10,
+        "x": 602,
+        "y": 584,
+        "caja": {
+          "x": 438,
+          "y": 574,
+          "ancho": 330,
+          "alto": 20
+        },
+        "nombre": "Filtros",
+        "descripcion": "Filtro analógico y filtro digital para señales con ruido; el digital pide la frecuencia máxima esperada."
+      },
+      {
+        "n": 11,
+        "x": 956,
+        "y": 283,
+        "caja": {
+          "x": 791,
+          "y": 262,
+          "ancho": 330,
+          "alto": 42
+        },
+        "nombre": "Canal B (IBP)",
+        "descripcion": "Los mismos ajustes para la entrada B, donde se conecta el medidor bajo prueba (IBP)."
+      },
+      {
+        "n": 12,
+        "x": 1096,
+        "y": 686,
+        "caja": {
+          "x": 1041,
+          "y": 666,
+          "ancho": 110,
+          "alto": 40
+        },
+        "nombre": "Cerrar",
+        "descripcion": "Cierra el diálogo. La conexión se mantiene y se cierra al salir de la aplicación."
+      }
+    ]
+  },
+  {
+    "imagen": "11-dialogo-fpga.png",
+    "ancho": 1040,
+    "alto": 720,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 933,
+        "y": 77,
+        "caja": {
+          "x": 867,
+          "y": 68,
+          "ancho": 131,
+          "alto": 18
+        },
+        "nombre": "Estado de la conexión",
+        "descripcion": "Indica si el contador FPGA está conectado y en qué puerto."
+      },
+      {
+        "n": 2,
+        "x": 166,
+        "y": 288,
+        "caja": {
+          "x": 48,
+          "y": 268,
+          "ancho": 235,
+          "alto": 40
+        },
+        "nombre": "Puerto serie",
+        "descripcion": "Elige el puerto USB del contador (los adaptadores FT232RL aparecen primero). El puerto de la CNC (COM11) no aparece nunca."
+      },
+      {
+        "n": 3,
+        "x": 336,
+        "y": 288,
+        "caja": {
+          "x": 291,
+          "y": 268,
+          "ancho": 90,
+          "alto": 40
+        },
+        "nombre": "Buscar",
+        "descripcion": "Vuelve a buscar los puertos serie."
+      },
+      {
+        "n": 4,
+        "x": 108,
+        "y": 362,
+        "caja": {
+          "x": 48,
+          "y": 342,
+          "ancho": 120,
+          "alto": 40
+        },
+        "nombre": "Conectar / Desconectar",
+        "descripcion": "Abre o cierra la comunicación con el contador FPGA."
+      },
+      {
+        "n": 5,
+        "x": 148,
+        "y": 488,
+        "caja": {
+          "x": 131,
+          "y": 480,
+          "ancho": 33,
+          "alto": 17
+        },
+        "nombre": "Estado del equipo",
+        "descripcion": "Identidad de la placa, posición del selector (debe estar en AUTO para medir) y alarmas."
+      },
+      {
+        "n": 6,
+        "x": 109,
+        "y": 550,
+        "caja": {
+          "x": 48,
+          "y": 534,
+          "ancho": 122,
+          "alto": 32
+        },
+        "nombre": "Leer estado / Borrar alarmas",
+        "descripcion": "Vuelve a leer el estado de la placa o borra las alarmas registradas."
+      },
+      {
+        "n": 7,
+        "x": 518,
+        "y": 313,
+        "caja": {
+          "x": 448,
+          "y": 289,
+          "ancho": 140,
+          "alto": 48
+        },
+        "nombre": "Factor de corrección [ppm]",
+        "descripcion": "Corrige la base de tiempo del FPGA. Lo más seguro es usar la corrección sugerida en el paso 3."
+      },
+      {
+        "n": 8,
+        "x": 619,
+        "y": 471,
+        "caja": {
+          "x": 519,
+          "y": 450,
+          "ancho": 200,
+          "alto": 42
+        },
+        "nombre": "Filtro de ruido del patrón (C1)",
+        "descripcion": "Ignora picos más cortos que el tiempo elegido. Recomendado: 200 ns para los BNC; debe ser más corto que el pulso más angosto."
+      },
+      {
+        "n": 9,
+        "x": 619,
+        "y": 521,
+        "caja": {
+          "x": 519,
+          "y": 500,
+          "ancho": 200,
+          "alto": 42
+        },
+        "nombre": "Filtro de ruido del IBP (C2)",
+        "descripcion": "Lo mismo para la entrada del medidor bajo prueba."
+      },
+      {
+        "n": 10,
+        "x": 914,
+        "y": 471,
+        "caja": {
+          "x": 847,
+          "y": 462,
+          "ancho": 134,
+          "alto": 18
+        },
+        "nombre": "Frecuencia máxima",
+        "descripcion": "Frecuencia más alta que deja pasar el filtro elegido."
+      },
+      {
+        "n": 11,
+        "x": 591,
+        "y": 593,
+        "caja": {
+          "x": 478,
+          "y": 561,
+          "ancho": 225,
+          "alto": 64
+        },
+        "nombre": "Estado de la placa",
+        "descripcion": "Configuración que la placa tiene realmente (firmware, entradas, flanco y filtro de cada canal)."
+      },
+      {
+        "n": 12,
+        "x": 843,
+        "y": 593,
+        "caja": {
+          "x": 715,
+          "y": 577,
+          "ancho": 255,
+          "alto": 32
+        },
+        "nombre": "Restaurar configuración de la placa",
+        "descripcion": "Vuelve a enviar a la placa la configuración en uso y la comprueba. Úsalo si la placa se reinició o su estado no coincide."
+      }
+    ]
+  },
+  {
+    "imagen": "12-fpga-probar-filtro.png",
+    "ancho": 1040,
+    "alto": 720,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 726,
+        "y": 283,
+        "caja": {
+          "x": 462,
+          "y": 274,
+          "ancho": 526,
+          "alto": 18
+        },
+        "nombre": "Diagnóstico: probar filtro",
+        "descripcion": "Sección plegable para comprobar que el filtro de ruido no pierde pulsos."
+      },
+      {
+        "n": 2,
+        "x": 632,
+        "y": 413,
+        "caja": {
+          "x": 473,
+          "y": 405,
+          "ancho": 318,
+          "alto": 17
+        },
+        "nombre": "Filtro que se prueba",
+        "descripcion": "Se prueba el filtro guardado. Si cambiaste el filtro, guarda la configuración antes de probar."
+      },
+      {
+        "n": 3,
+        "x": 538,
+        "y": 461,
+        "caja": {
+          "x": 500,
+          "y": 440,
+          "ancho": 76,
+          "alto": 42
+        },
+        "nombre": "Duración",
+        "descripcion": "Segundos que se cuenta en cada entrada."
+      },
+      {
+        "n": 4,
+        "x": 673,
+        "y": 461,
+        "caja": {
+          "x": 603,
+          "y": 440,
+          "ancho": 140,
+          "alto": 42
+        },
+        "nombre": "Probar filtro",
+        "descripcion": "Prueba primero la entrada del patrón (BNC1) y después la del IBP (BNC2): cuenta la misma señal con y sin filtro y compara. Necesita señal en las dos entradas y ninguna medición en curso."
+      },
+      {
+        "n": 5,
+        "x": 715,
+        "y": 561,
+        "caja": {
+          "x": 442,
+          "y": 494,
+          "ancho": 545,
+          "alto": 135
+        },
+        "nombre": "Resultado",
+        "descripcion": "En verde si el filtro no pierde pulsos en las dos entradas. Al terminar se restaura la configuración guardada."
+      },
+      {
+        "n": 6,
+        "x": 956,
+        "y": 678,
+        "caja": {
+          "x": 901,
+          "y": 658,
+          "ancho": 110,
+          "alto": 40
+        },
+        "nombre": "Cerrar",
+        "descripcion": "Cierra el diálogo (no se puede mientras corre la prueba)."
+      }
+    ]
+  },
+  {
+    "imagen": "12b-fpga-probar-filtro-en-curso.png",
+    "ancho": 1040,
+    "alto": 720,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 443,
+        "y": 237,
+        "caja": {
+          "x": 29,
+          "y": 229,
+          "ancho": 828,
+          "alto": 16
+        },
+        "nombre": "Operación en curso",
+        "descripcion": "Indica que la prueba está en marcha (dos pasadas, una por entrada)."
+      },
+      {
+        "n": 2,
+        "x": 833,
+        "y": 567,
+        "caja": {
+          "x": 751,
+          "y": 546,
+          "ancho": 163,
+          "alto": 42
+        },
+        "nombre": "Cancelar prueba",
+        "descripcion": "Detiene la prueba y restaura la configuración guardada."
+      },
+      {
+        "n": 3,
+        "x": 715,
+        "y": 616,
+        "caja": {
+          "x": 442,
+          "y": 600,
+          "ancho": 545,
+          "alto": 32
+        },
+        "nombre": "Progreso",
+        "descripcion": "Qué entrada se está probando. No desconectes las señales de los BNC mientras dura."
+      },
+      {
+        "n": 4,
+        "x": 673,
+        "y": 567,
+        "caja": {
+          "x": 603,
+          "y": 546,
+          "ancho": 140,
+          "alto": 42
+        },
+        "nombre": "Probar filtro (bloqueado)",
+        "descripcion": "Queda bloqueado hasta que termine la prueba."
+      },
+      {
+        "n": 5,
+        "x": 934,
+        "y": 242,
+        "caja": {
+          "x": 857,
+          "y": 226,
+          "ancho": 154,
+          "alto": 30
+        },
+        "nombre": "Cancelar operación",
+        "descripcion": "Cancela la operación en curso del diálogo."
+      },
+      {
+        "n": 6,
+        "x": 459,
+        "y": 678,
+        "caja": {
+          "x": 29,
+          "y": 670,
+          "ancho": 860,
+          "alto": 16
+        },
+        "nombre": "Cierre bloqueado",
+        "descripcion": "El diálogo no se puede cerrar hasta que termine la prueba o la canceles."
+      }
+    ]
+  },
+  {
+    "imagen": "13-configuracion-patrones.png",
+    "ancho": 1240,
+    "alto": 728,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 171,
+        "y": 337,
+        "caja": {
+          "x": 31,
+          "y": 113,
+          "ancho": 279,
+          "alto": 448
+        },
+        "nombre": "Lista de instrumentos",
+        "descripcion": "Patrones e instrumentos auxiliares con su vigencia: verde vigente, ámbar vence pronto, rojo vencido. Haz clic en uno para editarlo."
+      },
+      {
+        "n": 2,
+        "x": 96,
+        "y": 598,
+        "caja": {
+          "x": 25,
+          "y": 578,
+          "ancho": 142,
+          "alto": 38
+        },
+        "nombre": "Nuevo patrón / Nuevo auxiliar",
+        "descripcion": "Agrega un patrón de caudal o un instrumento auxiliar (sensor de temperatura, presión, etc.)."
+      },
+      {
+        "n": 3,
+        "x": 429,
+        "y": 138,
+        "caja": {
+          "x": 358,
+          "y": 126,
+          "ancho": 141,
+          "alto": 24
+        },
+        "nombre": "Instrumento en edición",
+        "descripcion": "Nombre del instrumento que estás editando."
+      },
+      {
+        "n": 4,
+        "x": 1084,
+        "y": 180,
+        "caja": {
+          "x": 986,
+          "y": 166,
+          "ancho": 197,
+          "alto": 27
+        },
+        "nombre": "Vigencia",
+        "descripcion": "Se calcula con la fecha de calibración y los años de vigencia."
+      },
+      {
+        "n": 5,
+        "x": 457,
+        "y": 245,
+        "caja": {
+          "x": 358,
+          "y": 226,
+          "ancho": 198,
+          "alto": 38
+        },
+        "nombre": "Datos del certificado",
+        "descripcion": "Código, descripción, número de certificado y laboratorio que lo calibró."
+      },
+      {
+        "n": 6,
+        "x": 875,
+        "y": 315,
+        "caja": {
+          "x": 777,
+          "y": 296,
+          "ancho": 197,
+          "alto": 38
+        },
+        "nombre": "Fecha de calibración y vigencia",
+        "descripcion": "Fecha del certificado y años de validez."
+      },
+      {
+        "n": 7,
+        "x": 484,
+        "y": 388,
+        "caja": {
+          "x": 358,
+          "y": 369,
+          "ancho": 250,
+          "alto": 38
+        },
+        "nombre": "Incertidumbres del certificado",
+        "descripcion": "U del MF (k = 2) y U de la densidad, tal como figuran en el certificado."
+      },
+      {
+        "n": 8,
+        "x": 988,
+        "y": 388,
+        "caja": {
+          "x": 793,
+          "y": 369,
+          "ancho": 390,
+          "alto": 38
+        },
+        "nombre": "MFp(Q) se evalúa con",
+        "descripcion": "Caudal con el que se calcula el polinomio del patrón."
+      },
+      {
+        "n": 9,
+        "x": 829,
+        "y": 511,
+        "caja": {
+          "x": 762,
+          "y": 494,
+          "ancho": 134,
+          "alto": 34
+        },
+        "nombre": "Puntos del certificado",
+        "descripcion": "Copia caudal y MF de cada punto del certificado. Con 4 caudales distintos o más puedes ajustar el polinomio."
+      },
+      {
+        "n": 10,
+        "x": 1109,
+        "y": 138,
+        "caja": {
+          "x": 1023,
+          "y": 121,
+          "ancho": 171,
+          "alto": 34
+        },
+        "nombre": "Eliminar instrumento",
+        "descripcion": "Quita el instrumento de la biblioteca (pide tu firma electrónica)."
+      },
+      {
+        "n": 11,
+        "x": 137,
+        "y": 689,
+        "caja": {
+          "x": 25,
+          "y": 669,
+          "ancho": 224,
+          "alto": 40
+        },
+        "nombre": "Restaurar copia anterior",
+        "descripcion": "Vuelve a una versión guardada anteriormente de la biblioteca."
+      },
+      {
+        "n": 12,
+        "x": 1155,
+        "y": 689,
+        "caja": {
+          "x": 1095,
+          "y": 669,
+          "ancho": 120,
+          "alto": 40
+        },
+        "nombre": "Guardar",
+        "descripcion": "Guarda los cambios; pide tu firma electrónica. «Descartar cambios» deshace lo no guardado."
+      }
+    ]
+  },
+  {
+    "imagen": "13b-configuracion-patrones-polinomio.png",
+    "ancho": 1240,
+    "alto": 728,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 770,
+        "y": 386,
+        "caja": {
+          "x": 358,
+          "y": 363,
+          "ancho": 824,
+          "alto": 46
+        },
+        "nombre": "Puntos del certificado",
+        "descripcion": "Tabla de caudal y MF de cada punto del certificado."
+      },
+      {
+        "n": 2,
+        "x": 1064,
+        "y": 450,
+        "caja": {
+          "x": 946,
+          "y": 433,
+          "ancho": 237,
+          "alto": 34
+        },
+        "nombre": "Ajustar polinomio desde puntos",
+        "descripcion": "Calcula los coeficientes del polinomio a partir de los puntos (necesita 4 caudales distintos o más)."
+      },
+      {
+        "n": 3,
+        "x": 562,
+        "y": 518,
+        "caja": {
+          "x": 358,
+          "y": 498,
+          "ancho": 406,
+          "alto": 38
+        },
+        "nombre": "Coeficientes del polinomio",
+        "descripcion": "MFp(Q) = b0 + b1·Q + b2·Q² + b3·Q³. Puedes escribirlos a mano desde el certificado."
+      },
+      {
+        "n": 4,
+        "x": 494,
+        "y": 450,
+        "caja": {
+          "x": 358,
+          "y": 442,
+          "ancho": 270,
+          "alto": 16
+        },
+        "nombre": "Fórmula del polinomio",
+        "descripcion": "El MF del patrón se calcula para cada caudal con este polinomio de grado 3."
+      },
+      {
+        "n": 5,
+        "x": 1155,
+        "y": 689,
+        "caja": {
+          "x": 1095,
+          "y": 669,
+          "ancho": 120,
+          "alto": 40
+        },
+        "nombre": "Guardar",
+        "descripcion": "Guarda los cambios con tu firma electrónica."
+      }
+    ]
+  },
+  {
+    "imagen": "14-firma-electronica.png",
+    "ancho": 520,
+    "alto": 613,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 292,
+        "y": 83,
+        "caja": {
+          "x": 97,
+          "y": 73,
+          "ancho": 390,
+          "alto": 20
+        },
+        "nombre": "Acción que firmas",
+        "descripcion": "Qué vas a hacer con esta firma (aquí, guardar la biblioteca de instrumentos)."
+      },
+      {
+        "n": 2,
+        "x": 260,
+        "y": 164,
+        "caja": {
+          "x": 47,
+          "y": 144,
+          "ancho": 425,
+          "alto": 40
+        },
+        "nombre": "Lo que vas a firmar",
+        "descripcion": "Lista de cambios con el valor anterior y el nuevo. Revísala antes de firmar."
+      },
+      {
+        "n": 3,
+        "x": 260,
+        "y": 258,
+        "caja": {
+          "x": 33,
+          "y": 236,
+          "ancho": 454,
+          "alto": 43
+        },
+        "nombre": "Firma como",
+        "descripcion": "Usuario de la sesión actual: la firma queda a su nombre."
+      },
+      {
+        "n": 4,
+        "x": 260,
+        "y": 338,
+        "caja": {
+          "x": 33,
+          "y": 318,
+          "ancho": 454,
+          "alto": 42
+        },
+        "nombre": "Contraseña",
+        "descripcion": "Vuelve a escribir tu contraseña para confirmar que eres tú."
+      },
+      {
+        "n": 5,
+        "x": 260,
+        "y": 430,
+        "caja": {
+          "x": 33,
+          "y": 398,
+          "ancho": 454,
+          "alto": 64
+        },
+        "nombre": "Motivo del cambio",
+        "descripcion": "Opcional (hasta 160 caracteres). Queda en la auditoría; por ejemplo, el número del certificado nuevo."
+      },
+      {
+        "n": 6,
+        "x": 257,
+        "y": 568,
+        "caja": {
+          "x": 202,
+          "y": 548,
+          "ancho": 110,
+          "alto": 40
+        },
+        "nombre": "Cancelar",
+        "descripcion": "No firma: los cambios siguen sin guardar."
+      },
+      {
+        "n": 7,
+        "x": 404,
+        "y": 568,
+        "caja": {
+          "x": 322,
+          "y": 548,
+          "ancho": 166,
+          "alto": 40
+        },
+        "nombre": "Firmar y guardar",
+        "descripcion": "Firma y guarda. Queda registrado con tu usuario, la fecha, la hora y el motivo."
+      }
+    ]
+  },
+  {
+    "imagen": "15-exportar.png",
+    "ancho": 480,
+    "alto": 289,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 51,
+        "y": 66,
+        "caja": {
+          "x": 40,
+          "y": 54,
+          "ancho": 22,
+          "alto": 22
+        },
+        "nombre": "Confirmación",
+        "descripcion": "El icono azul indica que la exportación terminó bien."
+      },
+      {
+        "n": 2,
+        "x": 270,
+        "y": 58,
+        "caja": {
+          "x": 89,
+          "y": 45,
+          "ancho": 362,
+          "alto": 26
+        },
+        "nombre": "Título",
+        "descripcion": "Qué se hizo."
+      },
+      {
+        "n": 3,
+        "x": 263,
+        "y": 138,
+        "caja": {
+          "x": 89,
+          "y": 78,
+          "ancho": 348,
+          "alto": 120
+        },
+        "nombre": "Contenido y ubicación",
+        "descripcion": "Qué incluye el archivo y la carpeta donde quedó guardado."
+      },
+      {
+        "n": 4,
+        "x": 396,
+        "y": 244,
+        "caja": {
+          "x": 341,
+          "y": 224,
+          "ancho": 110,
+          "alto": 40
+        },
+        "nombre": "Aceptar",
+        "descripcion": "Cierra el mensaje."
+      }
+    ]
+  },
+  {
+    "imagen": "16-restaurar-respaldo.png",
+    "ancho": 820,
+    "alto": 560,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 177,
+        "y": 316,
+        "caja": {
+          "x": 35,
+          "y": 158,
+          "ancho": 283,
+          "alto": 317
+        },
+        "nombre": "Copias de respaldo",
+        "descripcion": "Antes de cada guardado se hace una copia de la biblioteca; se conservan las 10 últimas."
+      },
+      {
+        "n": 2,
+        "x": 256,
+        "y": 176,
+        "caja": {
+          "x": 223,
+          "y": 168,
+          "ancho": 66,
+          "alto": 15
+        },
+        "nombre": "Una copia",
+        "descripcion": "Fecha y hora, quién la sustituyó al guardar y tamaño del archivo. Haz clic para ver qué cambiaría."
+      },
+      {
+        "n": 3,
+        "x": 569,
+        "y": 310,
+        "caja": {
+          "x": 365,
+          "y": 194,
+          "ancho": 408,
+          "alto": 233
+        },
+        "nombre": "Qué cambiaría",
+        "descripcion": "Cambios que se aplicarían a la biblioteca actual si restauras la copia elegida."
+      },
+      {
+        "n": 4,
+        "x": 580,
+        "y": 452,
+        "caja": {
+          "x": 387,
+          "y": 436,
+          "ancho": 386,
+          "alto": 32
+        },
+        "nombre": "Copia de seguridad",
+        "descripcion": "Antes de restaurar se guarda la biblioteca actual: podrás volver atrás desde esta misma ventana."
+      },
+      {
+        "n": 5,
+        "x": 544,
+        "y": 518,
+        "caja": {
+          "x": 494,
+          "y": 498,
+          "ancho": 100,
+          "alto": 40
+        },
+        "nombre": "Cerrar",
+        "descripcion": "Cierra sin restaurar."
+      },
+      {
+        "n": 6,
+        "x": 698,
+        "y": 518,
+        "caja": {
+          "x": 604,
+          "y": 498,
+          "ancho": 188,
+          "alto": 40
+        },
+        "nombre": "Restaurar esta copia",
+        "descripcion": "Restaura la copia elegida (pide tu firma electrónica)."
+      }
+    ]
+  },
+  {
+    "imagen": "17-configuracion-inicial.png",
+    "ancho": 600,
+    "alto": 790,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 128,
+        "y": 196,
+        "caja": {
+          "x": 69,
+          "y": 187,
+          "ancho": 118,
+          "alto": 18
+        },
+        "nombre": "Pasos",
+        "descripcion": "La primera vez se crea la cuenta del administrador y después se guardan los códigos de recuperación."
+      },
+      {
+        "n": 2,
+        "x": 300,
+        "y": 298,
+        "caja": {
+          "x": 37,
+          "y": 277,
+          "ancho": 526,
+          "alto": 42
+        },
+        "nombre": "Usuario",
+        "descripcion": "Nombre de usuario del administrador (entre 3 y 32 caracteres)."
+      },
+      {
+        "n": 3,
+        "x": 300,
+        "y": 400,
+        "caja": {
+          "x": 37,
+          "y": 379,
+          "ancho": 526,
+          "alto": 42
+        },
+        "nombre": "Correo electrónico",
+        "descripcion": "Solo se usa para enviarte un código si olvidas la contraseña."
+      },
+      {
+        "n": 4,
+        "x": 300,
+        "y": 550,
+        "caja": {
+          "x": 37,
+          "y": 529,
+          "ancho": 526,
+          "alto": 42
+        },
+        "nombre": "Contraseña",
+        "descripcion": "Contraseña del administrador. Debajo se muestra su fortaleza; cuanto más larga, más segura."
+      },
+      {
+        "n": 5,
+        "x": 300,
+        "y": 669,
+        "caja": {
+          "x": 37,
+          "y": 648,
+          "ancho": 526,
+          "alto": 42
+        },
+        "nombre": "Repite la contraseña",
+        "descripcion": "Escríbela otra vez para evitar errores."
+      },
+      {
+        "n": 6,
+        "x": 300,
+        "y": 737,
+        "caja": {
+          "x": 37,
+          "y": 714,
+          "ancho": 526,
+          "alto": 46
+        },
+        "nombre": "Crear administrador",
+        "descripcion": "Crea la cuenta y muestra los códigos de recuperación."
+      }
+    ]
+  },
+  {
+    "imagen": "18-codigos-recuperacion.png",
+    "ancho": 580,
+    "alto": 565,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 290,
+        "y": 309,
+        "caja": {
+          "x": 44,
+          "y": 219,
+          "ancho": 493,
+          "alto": 179
+        },
+        "nombre": "Códigos de recuperación",
+        "descripcion": "Sirven para entrar si olvidas la contraseña y no tienes el correo. Cada código se usa una sola vez y solo se muestran ahora."
+      },
+      {
+        "n": 2,
+        "x": 115,
+        "y": 443,
+        "caja": {
+          "x": 33,
+          "y": 423,
+          "ancho": 165,
+          "alto": 40
+        },
+        "nombre": "Copiar",
+        "descripcion": "Copia los códigos al portapapeles."
+      },
+      {
+        "n": 3,
+        "x": 290,
+        "y": 443,
+        "caja": {
+          "x": 207,
+          "y": 423,
+          "ancho": 165,
+          "alto": 40
+        },
+        "nombre": "Guardar…",
+        "descripcion": "Guarda los códigos en un archivo de texto."
+      },
+      {
+        "n": 4,
+        "x": 465,
+        "y": 443,
+        "caja": {
+          "x": 382,
+          "y": 423,
+          "ancho": 165,
+          "alto": 40
+        },
+        "nombre": "Imprimir…",
+        "descripcion": "Imprime los códigos para guardarlos en papel."
+      },
+      {
+        "n": 5,
+        "x": 230,
+        "y": 517,
+        "caja": {
+          "x": 33,
+          "y": 507,
+          "ancho": 394,
+          "alto": 20
+        },
+        "nombre": "Confirmación",
+        "descripcion": "Márcala cuando hayas guardado los códigos."
+      },
+      {
+        "n": 6,
+        "x": 487,
+        "y": 518,
+        "caja": {
+          "x": 427,
+          "y": 498,
+          "ancho": 120,
+          "alto": 40
+        },
+        "nombre": "Cerrar",
+        "descripcion": "Cierra la ventana. Si no marcaste la confirmación, te pedirá que lo confirmes."
+      }
+    ]
+  },
+  {
+    "imagen": "19-cambiar-contrasena.png",
+    "ancho": 480,
+    "alto": 450,
+    "elementos": [
+      {
+        "n": 1,
+        "x": 240,
+        "y": 177,
+        "caja": {
+          "x": 33,
+          "y": 156,
+          "ancho": 414,
+          "alto": 42
+        },
+        "nombre": "Contraseña actual",
+        "descripcion": "Tu contraseña de ahora."
+      },
+      {
+        "n": 2,
+        "x": 240,
+        "y": 257,
+        "caja": {
+          "x": 33,
+          "y": 236,
+          "ancho": 414,
+          "alto": 42
+        },
+        "nombre": "Nueva contraseña",
+        "descripcion": "La contraseña nueva (mínimo 10 caracteres)."
+      },
+      {
+        "n": 3,
+        "x": 240,
+        "y": 337,
+        "caja": {
+          "x": 33,
+          "y": 316,
+          "ancho": 414,
+          "alto": 42
+        },
+        "nombre": "Repite la nueva contraseña",
+        "descripcion": "Escríbela otra vez para evitar errores."
+      },
+      {
+        "n": 4,
+        "x": 196,
+        "y": 402,
+        "caja": {
+          "x": 141,
+          "y": 382,
+          "ancho": 110,
+          "alto": 40
+        },
+        "nombre": "Cancelar",
+        "descripcion": "Cierra sin cambiar la contraseña."
+      },
+      {
+        "n": 5,
+        "x": 354,
+        "y": 402,
+        "caja": {
+          "x": 261,
+          "y": 382,
+          "ancho": 186,
+          "alto": 40
+        },
+        "nombre": "Cambiar contraseña",
+        "descripcion": "Guarda la contraseña nueva."
+      }
+    ]
+  }
+]
