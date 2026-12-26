@@ -73,7 +73,7 @@ internal sealed class WizardTestContext : IDisposable
         ];
         Page = new AcquisitionPageViewModel(
             connection, Client, counters, FpgaClient, Acquirer, Calibration, PointAudit, DraftStore, Exporter, Files, Dialogs, Session, Dispatcher, Windows,
-            new ExportHeaderSource(Session, Client, FpgaClient, Clock), Clock, NullLogger<AcquisitionPageViewModel>.Instance);
+            new ExportHeaderSource(Session, Client, FpgaClient, Clock), Clock, NullLogger<AcquisitionPageViewModel>.Instance, FilterLimitMonitor);
     }
 
     public IFca3100Client Client { get; }
@@ -101,6 +101,9 @@ internal sealed class WizardTestContext : IDisposable
     public IWindowService Windows { get; } = Substitute.For<IWindowService>();
 
     public ManualTimeProvider Clock { get; } = new();
+
+    /// <summary>Aviso de límite del filtro del FPGA compartido con la página.</summary>
+    public FpgaFilterLimitMonitor FilterLimitMonitor { get; } = new();
 
     public AcquisitionPageViewModel Page { get; }
 

@@ -265,7 +265,59 @@ public sealed class FpgaCounterClientTests : IDisposable
 
         FpgaChannelSettings channel = await Client.ReadChannelAsync(1);
 
-        Assert.Equal(new FpgaChannelSettings(1, Fca3100Settings.ReferenceRole, 1, FpgaEdge.Rising, 0), channel);
+        Assert.Equal(new FpgaChannelSettings(1, Fca3100Settings.ReferenceRole, 1, FpgaEdge.Rising, FpgaNoiseFilter.RecommendedCycles), channel);
+    }
+
+    [Fact]
+    public async Task Connect_ResendsTheFilter_BecauseTheBoardDoesNotKeepIt()
+    {
+        await _rig.ConnectAsync();
+        _rig.Transport.PowerCycle();
+        Assert.Equal(0, _rig.Transport.FilterOf(1));
+
+        await Client.DisconnectAsync();
+        await _rig.ConnectAsync();
+
+        Assert.Equal(20, _rig.Transport.FilterOf(1));
+        Assert.Equal(20, _rig.Transport.FilterOf(2));
+    }
+
+    [Fact]
+    public async Task ApplyChannel_ConfiguresOnlyThatChannel_AndKeepsAppliedSettings()
+    {
+        await _rig.ConnectAsync();
+
+        await Client.ApplyChannelAsync(new FpgaChannelSettings(2, "IBP", 1, FpgaEdge.Rising, 0));
+
+        Assert.Equal(1, _rig.Transport.SourceOf(2));
+        Assert.Equal(0, _rig.Transport.FilterOf(2));
+        Assert.Equal(20, _rig.Transport.FilterOf(1));
+        Assert.Equal(FpgaCounterSettings.Default, Client.AppliedSettings);
+    }
+
+    [Fact]
+    public async Task ApplyChannel_OutOfRange_IsRefusedWithoutSending()
+    {
+        await _rig.ConnectAsync();
+        int before = _rig.Transport.Received.Count;
+
+        var ex = await Assert.ThrowsAsync<InstrumentException>(() => Client.ApplyChannelAsync(new FpgaChannelSettings(1, "P", 1, FpgaEdge.Rising, 300)));
+
+        Assert.Equal(InstrumentErrorKind.InvalidState, ex.Kind);
+        Assert.Equal(before, _rig.Transport.Received.Count);
+    }
+
+    [Fact]
+    public async Task Simulator_Rst_RestoresV13DefaultsAndClearsTheFilter()
+    {
+        await _rig.ConnectAsync(FpgaCounterSettings.Default with { Reference = FpgaCounterSettings.Default.Reference with { Source = 5 } });
+
+        _rig.Transport.WriteLine("*RST");
+
+        Assert.Equal(1, _rig.Transport.SourceOf(1));
+        Assert.Equal(3, _rig.Transport.SourceOf(2));
+        Assert.Equal(0, _rig.Transport.FilterOf(1));
+        Assert.Equal(0, _rig.Transport.FilterOf(2));
     }
 
     [Fact]

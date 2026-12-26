@@ -32,6 +32,9 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
     /// <summary>Motivo con el que termina la espera de la compuerta si se borra el contador (CLR) durante la medición.</summary>
     public const string GateClearedMessage = "Se borró el contador FPGA durante la medición (Borrar alarmas). La lectura del FPGA no vale: repite la fila.";
 
+    /// <summary>Motivo con el que termina la espera de la compuerta si el selector pasa a MANUAL durante la medición.</summary>
+    public const string ManualDuringGateMessage = "Se movió el selector del contador FPGA a MANUAL durante la medición: esta lectura no vale. Ponlo en AUTO y repite la fila.";
+
     private const int MaxLoggedLength = 120;
     private static readonly TimeSpan ReaderPollInterval = TimeSpan.FromMilliseconds(250);
 
@@ -50,6 +53,10 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
     private TaskCompletionSource<FpgaCounts>? _gateWait;
     private FpgaAlarms _gateAlarms;
     private bool _gateActive;
+
+    // La compuerta de la app se olvidó por un !MODO MAN o un ERR 3: si alguien espera su !FIN después, se le explica la
+    // causa (MANUAL) en vez de «no hay ninguna compuerta abierta» (QA7-004). Se borra al abrir otra compuerta.
+    private bool _gateLostToManual;
     private long _gateMilliseconds;
 
     /// <summary>Crea el cliente.</summary>
@@ -123,6 +130,9 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
 
     /// <inheritdoc />
     public bool IsSimulated => _factory.IsSimulated;
+
+    /// <inheritdoc />
+    public bool IsGateOpen => IsGateActive();
 
     private TimeSpan ResponseTimeout => TimeSpan.FromMilliseconds(_options.TimeoutMilliseconds);
 
@@ -273,6 +283,38 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
     }
 
     /// <inheritdoc />
+    public async Task ApplyChannelAsync(FpgaChannelSettings channel, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+        IReadOnlyList<string> commands;
+        try
+        {
+            commands = FpgaProtocol.BuildChannelSequence(channel);
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new InstrumentException(InstrumentErrorKind.InvalidState, "Configuración de canal fuera de los rangos del contador FPGA.", ex);
+        }
+
+        await RunAsync(
+            async session =>
+            {
+                if (IsGateActive())
+                {
+                    throw new InstrumentException(InstrumentErrorKind.InvalidState, "No se puede cambiar un canal del contador FPGA con una medición en curso.");
+                }
+
+                foreach (string command in commands)
+                {
+                    await ExpectOkAsync(session, command).ConfigureAwait(false);
+                }
+
+                return true;
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public Task<FpgaStatus> ReadStatusAsync(CancellationToken cancellationToken = default) =>
         RunAsync(ReadStatusCoreAsync, cancellationToken);
 
@@ -290,8 +332,9 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
 
                     // Un CLR con la compuerta abierta invalida SOLO la lectura del FPGA: es un fallo del equipo, no un
                     // «Parar» del usuario (una cancelación haría descartar también la lectura del FCA3100; QA4-002).
-                    _gateWait?.TrySetException(new InstrumentException(InstrumentErrorKind.InvalidState, GateClearedMessage));
+                    FailGateWait(_gateWait, new InstrumentException(InstrumentErrorKind.InvalidState, GateClearedMessage));
                     _gateWait = null;
+                    _gateLostToManual = false;
                 }
 
                 RaiseStateChanged();
@@ -322,6 +365,7 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
                 lock (_sync)
                 {
                     _gateWait = wait;
+                    _gateLostToManual = false;
                     _gateAlarms = FpgaAlarms.None;
                     _gateMilliseconds = milliseconds;
                 }
@@ -365,14 +409,19 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
     public async Task<(FpgaCounts Final, FpgaAlarms Alarms)> WaitForGateEndAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         TaskCompletionSource<FpgaCounts>? wait;
+        bool lostToManual;
         lock (_sync)
         {
             wait = _gateWait;
+            lostToManual = _gateLostToManual;
+            _gateLostToManual = false;
         }
 
         if (wait is null)
         {
-            throw new InstrumentException(InstrumentErrorKind.InvalidState, "No hay ninguna compuerta abierta en el contador FPGA.");
+            throw new InstrumentException(
+                InstrumentErrorKind.InvalidState,
+                lostToManual ? ManualDuringGateMessage : "No hay ninguna compuerta abierta en el contador FPGA.");
         }
 
         FpgaCounts final;
@@ -535,16 +584,27 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
 
         if (code == FpgaErrorCode.ManualMode)
         {
-            // ERR 3: el selector está en MAN aunque no haya llegado (o se haya perdido) el !MODO.
-            lock (_sync)
-            {
-                _mode = FpgaMode.Manual;
-            }
-
-            RaiseStateChanged();
+            // ERR 3: el selector está en MAN aunque no haya llegado (o se haya perdido) el !MODO. Igual que con el !MODO MAN,
+            // la compuerta de la app deja de valer (QA6-002).
+            EnterManualMode();
         }
 
         return new InstrumentException(FpgaProtocol.ErrorKind(code), FpgaProtocol.ErrorMessage(code, command));
+    }
+
+    /// <summary>
+    /// Marca la espera del <c>!FIN</c> como fallida y deja la excepción observada (QA7-005): si nadie llega a esperarla
+    /// (p. ej. un <c>GATE</c> rechazado con <c>ERR 3</c> justo después de crearla), el recolector no la informaría como
+    /// «excepción no observada». Quien sí la espere recibe la excepción igual.
+    /// </summary>
+    /// <param name="wait">Espera, o <c>null</c> si no había.</param>
+    /// <param name="exception">Motivo.</param>
+    private static void FailGateWait(TaskCompletionSource<FpgaCounts>? wait, InstrumentException exception)
+    {
+        if (wait is not null && wait.TrySetException(exception))
+        {
+            _ = wait.Task.Exception;
+        }
     }
 
     private void ForgetGateWait(TaskCompletionSource<FpgaCounts> wait)
@@ -647,6 +707,9 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
 
     private async Task ConfigureAsync(Session session, FpgaCounterSettings settings)
     {
+        // Se usa al conectar, al reconectar y al reaplicar (ApplySettingsAsync): así el CH:FILT, que la placa no guarda, se
+        // reenvía siempre. La app no envía nunca *RST al contador (lo pondría a 0); FpgaPulseCounter además lo comprueba con
+        // CH? antes de cada fila y reaplica si la placa se apagó.
         foreach (string command in FpgaProtocol.BuildConfigureSequence(settings))
         {
             await ExpectOkAsync(session, command).ConfigureAwait(false);
@@ -902,20 +965,19 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
             }
             else if (FpgaProtocol.ParseModeMessage(line) is { } mode)
             {
-                TaskCompletionSource<FpgaCounts>? wait = null;
-                lock (_sync)
+                if (mode == FpgaMode.Manual)
                 {
-                    _mode = mode;
-                    if (mode == FpgaMode.Manual)
-                    {
-                        wait = _gateWait;
-                    }
+                    EnterManualMode();
                 }
+                else
+                {
+                    lock (_sync)
+                    {
+                        _mode = mode;
+                    }
 
-                wait?.TrySetException(new InstrumentException(
-                    InstrumentErrorKind.InvalidState,
-                    "Se movió el selector del contador FPGA a MANUAL durante la medición: esta lectura no vale. Ponlo en AUTO y repite la fila."));
-                RaiseStateChanged();
+                    RaiseStateChanged();
+                }
             }
             else if (FpgaProtocol.ParseWarning(line) is null)
             {
@@ -945,7 +1007,7 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
         }
 
         session.Responses.Writer.TryComplete(ex);
-        wait?.TrySetException(new InstrumentException(ex.Kind, ex.Message + " La lectura no vale.", ex));
+        FailGateWait(wait, new InstrumentException(ex.Kind, ex.Message + " La lectura no vale.", ex));
         session.Transport.Dispose();
         LastError = ex.Message + " Pulsa Conectar para reintentar.";
         Note(ScpiDirection.Error, LastError);
@@ -983,6 +1045,28 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
         SetState(InstrumentConnectionState.Error);
     }
 
+    /// <summary>
+    /// Selector en MANUAL (por <c>!MODO MAN</c> o por un <c>ERR 3</c>): la compuerta de la app deja de valer y se olvida
+    /// (QA6-002). Si quedara marcada como abierta, ninguna reconfiguración se admitiría («medición en curso») y la placa
+    /// no se podría restaurar aunque la guía §3.5 admite <c>CH:</c> en MAN. La medición que el firmware siga contando se
+    /// cancela con el <c>CLR</c> que se envía al preparar la siguiente fila (ya en AUTO).
+    /// </summary>
+    private void EnterManualMode()
+    {
+        TaskCompletionSource<FpgaCounts>? wait;
+        lock (_sync)
+        {
+            _mode = FpgaMode.Manual;
+            _gateActive = false;
+            wait = _gateWait;
+            _gateWait = null;
+            _gateLostToManual |= wait is not null;
+        }
+
+        FailGateWait(wait, new InstrumentException(InstrumentErrorKind.InvalidState, ManualDuringGateMessage));
+        RaiseStateChanged();
+    }
+
     private bool IsGateActive()
     {
         lock (_sync)
@@ -1000,6 +1084,7 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
             _gateActive = false;
             _gateWait?.TrySetCanceled();
             _gateWait = null;
+            _gateLostToManual = false;
         }
     }
 
@@ -1014,9 +1099,10 @@ public sealed partial class FpgaCounterClient : IFpgaCounterClient
             wait = _gateWait;
             _gateWait = null;
             _gateActive = false;
+            _gateLostToManual = false;
         }
 
-        wait?.TrySetException(new InstrumentException(InstrumentErrorKind.Communication, "Se cerró la conexión con el contador FPGA durante la medición. La lectura no vale."));
+        FailGateWait(wait, new InstrumentException(InstrumentErrorKind.Communication, "Se cerró la conexión con el contador FPGA durante la medición. La lectura no vale."));
         session?.Stop();
     }
 

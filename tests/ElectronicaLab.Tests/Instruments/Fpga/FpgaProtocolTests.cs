@@ -5,7 +5,7 @@ using ElectronicaLab.Infrastructure.Instruments.Fpga;
 
 namespace ElectronicaLab.Tests.Instruments.Fpga;
 
-/// <summary>Líneas reales de la guía del contador (firmware v1.2, §3–§5) y casos límite (NAN, ERR, 40 bits, 9 decimales).</summary>
+/// <summary>Líneas reales de la guía del contador (firmware v1.2/v1.3: la v1.3 no cambia los formatos, §3–§5) y casos límite (NAN, ERR, 40 bits, 9 decimales).</summary>
 public sealed class FpgaProtocolTests
 {
     [Theory]
@@ -176,14 +176,44 @@ public sealed class FpgaProtocolTests
     }
 
     [Fact]
-    public void ConfigureSequence_Default_SendsBncAt5VSourcesFirst()
+    public void ConfigureSequence_Default_SendsBncAt5VSourcesFirst_AndRecommendedFilter()
     {
         IReadOnlyList<string> commands = FpgaProtocol.BuildConfigureSequence(FpgaCounterSettings.Default);
 
+        // v1.3: CH:SRC 1 1 / 2 3 ya son los de encendido pero se envían (inocuo); el filtro de 200 ns es imprescindible.
         Assert.Equal(
-            ["CH:SRC 1 1", "CH:SRC 2 3", "CH:EDGE 1 R", "CH:FILT 1 0", "CH:EDGE 2 R", "CH:FILT 2 0", "FREQ:GATE 1000", "GATE:DEL 0", "ALM:CLR"],
+            ["CH:SRC 1 1", "CH:SRC 2 3", "CH:EDGE 1 R", "CH:FILT 1 20", "CH:EDGE 2 R", "CH:FILT 2 20", "FREQ:GATE 1000", "GATE:DEL 0", "ALM:CLR"],
             commands);
         Assert.All(commands, command => Assert.True(command.Length <= FpgaProtocol.MaxCommandLength));
+    }
+
+    [Fact]
+    public void Default_UsesFirmwareV13SourcesAndTwentyCycleFilter()
+    {
+        FpgaCounterSettings d = FpgaCounterSettings.Default;
+
+        Assert.Equal((1, 3), (d.Reference.Source, d.UnderTest.Source));
+        Assert.Equal((20, 20), (d.Reference.FilterCycles, d.UnderTest.FilterCycles));
+    }
+
+    [Fact]
+    public void ChannelSequence_SendsSourceEdgeAndFilterOfOneChannel()
+    {
+        IReadOnlyList<string> commands = FpgaProtocol.BuildChannelSequence(new FpgaChannelSettings(2, "IBP", 1, FpgaEdge.Falling, 255));
+
+        Assert.Equal(["CH:SRC 2 1", "CH:EDGE 2 F", "CH:FILT 2 255"], commands);
+    }
+
+    [Theory]
+    [InlineData(0, 1, 0)]
+    [InlineData(5, 1, 0)]
+    [InlineData(1, 12, 0)]
+    [InlineData(1, -1, 0)]
+    [InlineData(1, 1, 256)]
+    [InlineData(1, 1, -1)]
+    public void ChannelSequence_OutOfRange_Throws(int channel, int source, int filter)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => FpgaProtocol.BuildChannelSequence(new FpgaChannelSettings(channel, "C", source, FpgaEdge.Rising, filter)));
     }
 
     [Fact]

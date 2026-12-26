@@ -42,6 +42,15 @@ public sealed class FpgaRegistrationTests : IDisposable
     }
 
     [Fact]
+    public void FilterTestHistory_IsASingletonForTheWholeSession()
+    {
+        using ServiceProvider provider = Build(simulate: true);
+
+        Assert.Same(provider.GetRequiredService<FpgaFilterTestHistory>(), provider.GetRequiredService<FpgaFilterTestHistory>());
+        Assert.Null(provider.GetRequiredService<FpgaFilterTestHistory>().Last);
+    }
+
+    [Fact]
     public void ByDefault_RealSerialFactory_NoPortOpenedOnResolve()
     {
         using ServiceProvider provider = Build(simulate: false);

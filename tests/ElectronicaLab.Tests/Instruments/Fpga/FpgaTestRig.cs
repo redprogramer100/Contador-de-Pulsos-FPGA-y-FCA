@@ -57,6 +57,28 @@ internal sealed class FpgaTestRig : IDisposable
         }
     }
 
+    /// <summary>
+    /// Avanza el reloj manual de <paramref name="step"/> en <paramref name="step"/> hasta que la tarea termine. La espera del
+    /// <c>!FIN</c> crea su temporizador después del OK del <c>GATE</c>: con un único <c>Advance</c> justo tras ver el
+    /// <c>GATE</c>, bajo carga el avance podía llegar antes que el temporizador y la prueba se quedaba esperando.
+    /// </summary>
+    public async Task<T> AdvanceUntilDoneAsync<T>(Task<T> task, TimeSpan step)
+    {
+        DateTime limit = DateTime.UtcNow.AddSeconds(10);
+        while (!task.IsCompleted)
+        {
+            if (DateTime.UtcNow > limit)
+            {
+                Assert.Fail("La tarea no terminó a tiempo aunque se avanzó el reloj.");
+            }
+
+            Clock.Advance(step);
+            await Task.WhenAny(task, Task.Delay(20));
+        }
+
+        return await task;
+    }
+
     public Task ConnectAsync(FpgaCounterSettings? settings = null) =>
         Client.ConnectAsync(SimulatedFpgaTransportFactory.SimulatedPortName, settings ?? FpgaCounterSettings.Default);
 

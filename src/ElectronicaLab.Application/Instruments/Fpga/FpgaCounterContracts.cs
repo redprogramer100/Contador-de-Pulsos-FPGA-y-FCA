@@ -3,7 +3,7 @@ using System.Globalization;
 namespace ElectronicaLab.Application.Instruments.Fpga;
 
 // Contratos del ADR 0012 para el contador FPGA (IBMETRO, CONTADOR-FPGA, EP2C5T144). Protocolo: guía del proyecto del
-// contador (docs/guia_programa_csharp.md, firmware v1.2). Solo tipos e interfaces, salvo la lista negra de puertos, que es
+// contador (docs/guia_programa_csharp.md, firmware v1.3). Solo tipos e interfaces, salvo la lista negra de puertos, que es
 // una regla de seguridad fija y por eso vive en el código (no en la configuración).
 
 /// <summary>
@@ -144,7 +144,10 @@ public enum FpgaErrorCode
 /// <param name="Role">Rótulo («Patrón», «IBP»).</param>
 /// <param name="Source">Fuente física (<c>CH:SRC n 0..11</c>): 1 = BNC1 a 5 V, 3 = BNC2 a 5 V.</param>
 /// <param name="Edge">Flanco.</param>
-/// <param name="FilterCycles">Filtro antirrebote (<c>CH:FILT n 0..255</c>, ciclos de 10 ns).</param>
+/// <param name="FilterCycles">
+/// Filtro de ruido (<c>CH:FILT n 0..255</c>, ciclos de 10 ns; ver <see cref="FpgaNoiseFilter"/>). La placa NO lo guarda: vuelve
+/// a 0 al apagarla y con <c>*RST</c>, por eso la app lo reenvía al conectar y al preparar cada fila si no coincide.
+/// </param>
 public sealed record FpgaChannelSettings(int Channel, string Role, int Source, FpgaEdge Edge, int FilterCycles);
 
 /// <summary>Configuración del contador FPGA (se guarda en <c>fpga.json</c>, en la carpeta de datos).</summary>
@@ -168,10 +171,14 @@ public sealed record FpgaCounterSettings(
     /// <summary>Límite del factor de corrección [ppm] (±1000 ppm = ±0,1 %; un cristal sano está muy por debajo).</summary>
     public const double MaxCorrectionPpm = 1000;
 
-    /// <summary>Configuración por defecto: C1 = patrón (BNC1 5 V), C2 = IBP (BNC2 5 V), flanco de subida, sin filtro, ventana 1 s, 0 ppm.</summary>
+    /// <summary>
+    /// Configuración por defecto: C1 = patrón (BNC1 5 V), C2 = IBP (BNC2 5 V), flanco de subida, filtro de ruido de 200 ns
+    /// (20 ciclos, recomendado por la guía v1.3 §3.5 para los BNC con ruido), ventana 1 s, 0 ppm. Solo se usa si no hay un
+    /// <c>fpga.json</c> guardado: lo guardado se respeta tal cual (no se migra el filtro).
+    /// </summary>
     public static FpgaCounterSettings Default { get; } = new(
-        new FpgaChannelSettings(1, Fca3100Settings.ReferenceRole, 1, FpgaEdge.Rising, 0),
-        new FpgaChannelSettings(2, Fca3100Settings.UnderTestRole, 3, FpgaEdge.Rising, 0),
+        new FpgaChannelSettings(1, Fca3100Settings.ReferenceRole, FpgaBoardDescriptions.FirmwareDefaultChannel1Source, FpgaEdge.Rising, FpgaNoiseFilter.RecommendedCycles),
+        new FpgaChannelSettings(2, Fca3100Settings.UnderTestRole, FpgaBoardDescriptions.FirmwareDefaultChannel2Source, FpgaEdge.Rising, FpgaNoiseFilter.RecommendedCycles),
         1000,
         0,
         50,
@@ -240,6 +247,12 @@ public interface IFpgaCounterClient : IAsyncDisposable, IDisposable
     /// <summary>Último error para mostrar, o <c>null</c>.</summary>
     string? LastError { get; }
 
+    /// <summary>
+    /// <c>true</c> mientras hay una compuerta abierta por la app (<c>GATE</c> aceptado y aún sin <c>!FIN</c>, <c>CLR</c> ni
+    /// paso a MANUAL). Con ella abierta no se cambia la configuración de los canales.
+    /// </summary>
+    bool IsGateOpen { get; }
+
     /// <summary><c>true</c> si se usa el transporte simulado.</summary>
     bool IsSimulated { get; }
 
@@ -270,10 +283,24 @@ public interface IFpgaCounterClient : IAsyncDisposable, IDisposable
     /// <param name="cancellationToken">Cancelación.</param>
     Task DisconnectAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Vuelve a aplicar la configuración (tras cambiarla o tras un apagado de la placa).</summary>
+    /// <summary>
+    /// Vuelve a aplicar la configuración (tras cambiarla o tras un apagado de la placa): <c>CH:SRC</c>, <c>CH:EDGE</c>,
+    /// <c>CH:FILT</c> y <c>FREQ:GATE</c>. La app nunca envía <c>*RST</c> al contador; si algún día lo hiciera, debe llamar a
+    /// este método justo después, porque <c>*RST</c> pone el filtro a 0.
+    /// </summary>
     /// <param name="settings">Configuración validada.</param>
     /// <param name="cancellationToken">Cancelación.</param>
     Task ApplySettingsAsync(FpgaCounterSettings settings, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Diagnóstico: configura UN canal (<c>CH:SRC</c>, <c>CH:EDGE</c>, <c>CH:FILT</c>) sin cambiar
+    /// <see cref="AppliedSettings"/> ni exigir que el patrón y el IBP usen entradas distintas (la prueba del filtro pone los
+    /// dos en la misma). Quien lo usa debe restaurar después con <see cref="ApplySettingsAsync"/>.
+    /// </summary>
+    /// <param name="channel">Configuración del canal (rangos del firmware).</param>
+    /// <param name="cancellationToken">Cancelación.</param>
+    /// <exception cref="InstrumentException">Fuera de rango, compuerta abierta o falla de comunicación.</exception>
+    Task ApplyChannelAsync(FpgaChannelSettings channel, CancellationToken cancellationToken = default);
 
     /// <summary>Lee el estado (<c>STAT?</c>) y actualiza <see cref="Mode"/> y <see cref="Alarms"/>.</summary>
     /// <param name="cancellationToken">Cancelación.</param>
@@ -312,7 +339,7 @@ public interface IFpgaCounterClient : IAsyncDisposable, IDisposable
 
     /// <summary>
     /// Configuración que tiene ahora un canal en la placa (<c>CH? n</c>). Sirve para detectar que la placa se apagó y volvió
-    /// a la configuración de encendido (CH1 = 0, CH2 = 2), que no ve los BNC a 5 V.
+    /// a la configuración de encendido (v1.3: CH1 = 1, CH2 = 3, filtro 0), y para mostrar el estado de la placa.
     /// </summary>
     /// <param name="channel">Canal (1..4).</param>
     /// <param name="cancellationToken">Cancelación.</param>

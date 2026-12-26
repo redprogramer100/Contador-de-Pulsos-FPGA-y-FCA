@@ -6,7 +6,7 @@ using ElectronicaLab.Application.Instruments.Fpga;
 namespace ElectronicaLab.Infrastructure.Instruments.Fpga;
 
 /// <summary>
-/// Protocolo ASCII del contador FPGA IBMETRO (firmware v1.2, guía <c>docs/guia_programa_csharp.md</c> del proyecto del
+/// Protocolo ASCII del contador FPGA IBMETRO (firmware v1.3, guía <c>docs/guia_programa_csharp.md</c> del proyecto del
 /// contador). Funciones puras: interpretar líneas con las expresiones de la guía §6 (cultura invariante; el tiempo con
 /// <see cref="decimal"/> para conservar los 9 decimales) y construir comandos (≤ 63 caracteres).
 /// </summary>
@@ -36,7 +36,7 @@ public static partial class FpgaProtocol
     /// <summary>Fuente física máxima de <c>CH:SRC</c>.</summary>
     public const int MaxSource = 11;
 
-    /// <summary>Filtro antirrebote máximo de <c>CH:FILT</c> [ciclos de 10 ns].</summary>
+    /// <summary>Filtro de ruido máximo de <c>CH:FILT</c> [ciclos de 10 ns] (2550 ns).</summary>
     public const int MaxFilterCycles = 255;
 
     /// <summary>Prefijo que identifica al contador en <c>*IDN?</c> (fabricante y modelo).</summary>
@@ -81,7 +81,7 @@ public static partial class FpgaProtocol
     /// <returns>Mensaje.</returns>
     public static string ErrorMessage(FpgaErrorCode code, string command) => code switch
     {
-        FpgaErrorCode.UnknownCommand => $"El contador FPGA no reconoce el comando «{command}» (ERR 1). ¿El firmware es la v1.2?",
+        FpgaErrorCode.UnknownCommand => $"El contador FPGA no reconoce el comando «{command}» (ERR 1). ¿El firmware es la v1.2 o posterior?",
         FpgaErrorCode.InvalidArgument => $"El contador FPGA rechazó un valor de «{command}» (ERR 2: fuera de rango o canal inexistente).",
         FpgaErrorCode.ManualMode => "El selector del contador FPGA está en MANUAL (ERR 3). Ponlo en AUTO y vuelve a intentar.",
         FpgaErrorCode.Busy => "El contador FPGA ya está midiendo (ERR 4: ocupado). Espera a que termine o pulsa Parar.",
@@ -299,7 +299,34 @@ public static partial class FpgaProtocol
         return Checked(string.Create(CultureInfo.InvariantCulture, $"GATE {milliseconds} {string.Join(',', channels)}"));
     }
 
-    /// <summary>Secuencia de configuración que se envía al conectar y tras cada reconexión (cada comando responde OK).</summary>
+    /// <summary>
+    /// Comandos de un solo canal (<c>CH:SRC</c>, <c>CH:EDGE</c>, <c>CH:FILT</c>; diagnóstico «Probar filtro»).
+    /// </summary>
+    /// <param name="channel">Canal (rangos del firmware).</param>
+    /// <returns>Comandos en orden.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Canal, fuente o filtro fuera de rango.</exception>
+    public static IReadOnlyList<string> BuildChannelSequence(FpgaChannelSettings channel)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+        ArgumentOutOfRangeException.ThrowIfLessThan(channel.Channel, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(channel.Channel, ChannelCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(channel.Source);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(channel.Source, MaxSource);
+        ArgumentOutOfRangeException.ThrowIfNegative(channel.FilterCycles);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(channel.FilterCycles, MaxFilterCycles);
+        return
+        [
+            Checked(string.Create(CultureInfo.InvariantCulture, $"CH:SRC {channel.Channel} {channel.Source}")),
+            Checked(string.Create(CultureInfo.InvariantCulture, $"CH:EDGE {channel.Channel} {EdgeLetter(channel.Edge)}")),
+            Checked(string.Create(CultureInfo.InvariantCulture, $"CH:FILT {channel.Channel} {channel.FilterCycles}")),
+        ];
+    }
+
+    /// <summary>
+    /// Secuencia de configuración que se envía al conectar, al reconectar y al reaplicar (cada comando responde OK). Desde
+    /// el firmware v1.3 el <c>CH:SRC 1 1</c> / <c>CH:SRC 2 3</c> ya es el valor de encendido, pero se sigue enviando porque
+    /// es inocuo y cubre otra elección de fuente. El <c>CH:FILT</c> sí es imprescindible: la placa no lo guarda.
+    /// </summary>
     /// <param name="settings">Configuración validada.</param>
     /// <returns>Comandos en orden.</returns>
     public static IReadOnlyList<string> BuildConfigureSequence(FpgaCounterSettings settings)
@@ -308,7 +335,7 @@ public static partial class FpgaProtocol
         var commands = new List<string>();
         foreach (FpgaChannelSettings channel in new[] { settings.Reference, settings.UnderTest })
         {
-            // CH:SRC primero: con los BNC a 5 V el patrón va en la fuente 1 y el IBP en la 3 (se pierde al apagar la placa).
+            // CH:SRC primero: con los BNC a 5 V el patrón va en la fuente 1 y el IBP en la 3 (otra elección se pierde al apagar).
             commands.Add(Checked(string.Create(CultureInfo.InvariantCulture, $"CH:SRC {channel.Channel} {channel.Source}")));
         }
 

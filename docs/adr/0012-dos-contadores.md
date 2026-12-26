@@ -95,3 +95,11 @@ duplicar el asistente), rendimiento (arranque casi simultáneo, pocos ms).
 - Tareas por agente y archivos: `docs/plan/dos-contadores.md` §10.
 - Vigilar: modo MAN del FPGA durante una compuerta (se trata como fallo de esa lectura); `!FIN` perdido por una
   reconexión (se recupera con `FINAL?`); que nadie añada un campo de configuración que «permita» COM11.
+
+## Actualización v3.1 (firmware FPGA v1.3, filtro de ruido)
+
+El firmware v1.3 arranca con CH1 = 1 y CH2 = 3 (BNC a 5 V) y documenta el filtro `CH:FILT` (no se guarda en la placa).
+La decisión no cambia: el contador FPGA sigue detrás de `IFpgaCounterClient`/`IPulseCounter`. Se añaden el filtro de
+200 ns por defecto, el aviso de límite del filtro, la prueba «Probar filtro» (con restauración verificada) y la traza
+del filtro y la fuente en el borrador y las exportaciones. Detalle en `docs/plan/dos-contadores.md` §16.
+

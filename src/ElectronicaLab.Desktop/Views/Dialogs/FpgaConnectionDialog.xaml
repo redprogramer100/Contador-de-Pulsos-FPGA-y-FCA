@@ -17,7 +17,7 @@
         1) elegir puerto y conectar, 2) revisar el estado del equipo (AUTO/MAN y alarmas), 3) configuración (factor ppm,
         filtros, tolerancia) y lectura de prueba. Color solo para estado: gris desconectado, azul conectado, ámbar MANUAL o
         conectando, rojo alarma o error. El puerto de la CNC (COM11) nunca aparece en la lista (lo filtra el ViewModel).
-        Contrato: docs/plan/dos-contadores.md §15.2.
+        Contrato: docs/plan/dos-contadores.md §15.2 y, filtro de ruido, estado de la placa y «Probar filtro», §16.3.
     -->
     <Window.Resources>
         <Style x:Key="StateChip" TargetType="Border" BasedOn="{StaticResource Style.Chip}">
@@ -77,6 +77,70 @@
             <Setter Property="Margin" Value="0,0,12,0" />
             <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
+
+        <!--
+            Caja de ns del filtro de ruido: siempre muestra el valor elegido; solo se escribe con «Personalizado» (si no, queda
+            de solo lectura, atenuada y fuera del orden de tabulación). El valor se confirma al salir de la caja para que, al
+            escribir p. ej. «1000», la lista no salte a «100 ns» a mitad de la escritura.
+        -->
+        <Style x:Key="FilterNsBox" TargetType="TextBox" BasedOn="{StaticResource NumberBox}">
+            <Setter Property="Width" Value="90" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="ToolTip" Value="Duración del filtro en ns: de 0 a 2550 ns, en pasos de 10 ns" />
+            <Style.Triggers>
+                <Trigger Property="IsReadOnly" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+                    <Setter Property="IsTabStop" Value="False" />
+                    <Setter Property="ToolTip" Value="Elige «Personalizado» en la lista para escribir otro valor" />
+                </Trigger>
+                <!-- QA6-003: borde rojo si el valor no es válido. Tag lleva el texto del error (vacío o null = sin error). -->
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={StaticResource NullToCollapsedConverter}}" Value="Visible">
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
+                    <Setter Property="BorderThickness" Value="1.5" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Frecuencia máxima que deja pasar el filtro, junto a su caja -->
+        <Style x:Key="FilterMaxFrequency" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Font.Numbers}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="12,0,0,0" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="ToolTip" Value="Frecuencia más alta que deja pasar el filtro con una señal cuadrada (ciclo de trabajo del 50 %)" />
+        </Style>
+
+        <!-- Error del valor de un filtro: rojo con icono, junto al campo -->
+        <Style x:Key="FilterError" TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Caption}">
+            <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!--
+            Resultado de «Probar filtro»: verde si pasa (y quedó restaurado), ámbar si no pasa y rojo, en negrita, si el texto
+            avisa con «ATENCIÓN» (la configuración no quedó restaurada: hay que reconectar antes de medir).
+        -->
+        <Style x:Key="FilterTestResultCallout" TargetType="ContentControl" BasedOn="{StaticResource Style.Callout.Warning}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding FilterTestPasses}" Value="True">
+                    <Setter Property="Background" Value="{StaticResource Brush.SuccessSoft}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.SuccessBorder}" />
+                    <Setter Property="Foreground" Value="{StaticResource Brush.Success}" />
+                    <Setter Property="behaviors:FieldAssist.Icon" Value="{StaticResource Icon.CheckCircle}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding FilterTestResultText, Converter={StaticResource TextContainsConverter}, ConverterParameter='ATENCIÓN'}" Value="True">
+                    <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
+                    <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                    <Setter Property="behaviors:FieldAssist.Icon" Value="{StaticResource Icon.AlertCircle}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
 
     <Grid Margin="28,4,28,22">
@@ -117,6 +181,16 @@
             <ContentControl Content="{Binding ErrorMessage}" Style="{StaticResource Style.Callout.Danger}" Margin="0,0,0,8"
                             AutomationProperties.AutomationId="FpgaErrorMessage" AutomationProperties.LiveSetting="Assertive" />
             <ContentControl Content="{Binding WarningMessage}" Style="{StaticResource Style.Callout.Warning}" Margin="0,0,0,8" />
+            <!-- Aviso de límite del filtro (no bloquea): la señal se acerca a la frecuencia máxima que deja pasar el filtro -->
+            <ContentControl Content="{Binding FilterLimitWarningText}" Style="{StaticResource Style.Callout.Warning}" Margin="0,0,0,8"
+                            Visibility="{Binding HasFilterLimitWarning, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            AutomationProperties.AutomationId="FpgaFilterLimitWarning" AutomationProperties.Name="Aviso de límite del filtro de ruido"
+                            AutomationProperties.HelpText="{Binding FilterLimitWarningText}" AutomationProperties.LiveSetting="Polite" />
+            <!-- QA6-004: aparece si se intenta cerrar el panel mientras corre «Probar filtro»; lo muestra y oculta el code-behind -->
+            <ContentControl x:Name="CloseBlockedNotice" Style="{StaticResource Style.Callout.Warning}" Margin="0,0,0,8" Visibility="Collapsed"
+                            Content="Espera a que termine la prueba o pulsa «Cancelar prueba». El panel no se puede cerrar mientras se prueba el filtro."
+                            AutomationProperties.AutomationId="FpgaCloseBlockedNotice" AutomationProperties.Name="No se puede cerrar durante la prueba del filtro"
+                            AutomationProperties.LiveSetting="Assertive" />
             <ContentControl Content="{Binding InfoMessage}" Style="{StaticResource Style.Callout}" Margin="0,0,0,8"
                             AutomationProperties.AutomationId="FpgaInfoMessage" AutomationProperties.LiveSetting="Polite" />
             <DockPanel Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="0,0,0,8">
@@ -137,12 +211,17 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- Columna izquierda: puerto, estado del equipo y registro -->
-            <Grid Grid.Column="0">
+            <!--
+                Columna izquierda: puerto, estado del equipo y registro. La rejilla ocupa al menos el alto visible (el registro
+                se estira con la ventana) y nunca menos de MinHeight: si no cabe (1040×720 con varios avisos), la columna se
+                desplaza en vez de aplastar el registro hasta dejarlo invisible.
+            -->
+            <ScrollViewer x:Name="LeftColumnScroll" Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <Grid MinHeight="580" Height="{Binding ViewportHeight, ElementName=LeftColumnScroll}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" MinHeight="90" />
+                    <RowDefinition Height="*" MinHeight="160" />
                 </Grid.RowDefinitions>
 
                 <Border Grid.Row="0" Style="{StaticResource Style.Card}" Padding="18,16">
@@ -311,6 +390,7 @@
                     </DockPanel>
                 </Border>
             </Grid>
+            </ScrollViewer>
 
             <!-- Columna derecha: configuración y lectura de prueba -->
             <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
@@ -335,6 +415,106 @@
                                            Text="tiempo corregido = tiempo del FPGA · (1 + ppm · 10⁻⁶)" />
                             </Border>
 
+                            <!--
+                                Filtro de ruido por canal (firmware v1.3, CH:FILT): lista de valores típicos + caja en ns (editable solo
+                                con «Personalizado») + frecuencia máxima que deja pasar, y el error junto al campo. Contrato §16.3.
+                            -->
+                            <TextBlock Text="Filtro de ruido" FontSize="13" FontWeight="SemiBold" Margin="0,16,0,0" />
+                            <TextBlock Style="{StaticResource Style.Text.Caption}" TextWrapping="Wrap" Margin="0,2,0,4"
+                                       Text="Recomendado 200 ns para los BNC. El filtro ignora picos más cortos que ese tiempo; debe ser más corto que el pulso más angosto." />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="200" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Patrón (C1) -->
+                                <Label Grid.Row="0" Grid.Column="0" Style="{StaticResource FieldLabel}" Margin="0,8,0,0" VerticalAlignment="Center"
+                                       Target="{Binding ElementName=ReferenceFilterPresetCombo}" Content="_Patrón (C1)" />
+                                <ComboBox x:Name="ReferenceFilterPresetCombo" Grid.Row="0" Grid.Column="2" Margin="0,8,0,0"
+                                          ItemsSource="{Binding FilterPresets}" SelectedItem="{Binding SelectedReferenceFilterPreset}" DisplayMemberPath="Label"
+                                          AutomationProperties.Name="Filtro de ruido del patrón (C1)" AutomationProperties.AutomationId="FpgaReferenceFilterPreset"
+                                          ToolTip="Valores típicos del filtro de ruido; «Personalizado» para escribir otro en ns" />
+                                <StackPanel Grid.Row="0" Grid.Column="4" Orientation="Horizontal" Margin="0,8,0,0">
+                                    <TextBox Style="{StaticResource FilterNsBox}"
+                                             Text="{Binding ReferenceFilterNs, UpdateSourceTrigger=LostFocus}"
+                                             Tag="{Binding ReferenceFilterError}" AutomationProperties.HelpText="{Binding ReferenceFilterError}"
+                                             IsReadOnly="{Binding SelectedReferenceFilterPreset.IsCustom, Converter={StaticResource InverseBooleanConverter}, FallbackValue=True}"
+                                             AutomationProperties.Name="Filtro de ruido del patrón en nanosegundos" AutomationProperties.AutomationId="FpgaReferenceFilterNs" />
+                                    <TextBlock Text="ns" Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                </StackPanel>
+                                <TextBlock Grid.Row="0" Grid.Column="5" Margin="12,8,0,0" Style="{StaticResource FilterMaxFrequency}" Text="{Binding ReferenceMaxFrequencyText}"
+                                           AutomationProperties.AutomationId="FpgaReferenceMaxFrequency" AutomationProperties.Name="Frecuencia máxima del filtro del patrón"
+                                           AutomationProperties.HelpText="{Binding ReferenceMaxFrequencyText}" />
+                                <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="4" Orientation="Horizontal" Margin="0,4,0,0"
+                                            Visibility="{Binding ReferenceFilterError, Converter={StaticResource NullToCollapsedConverter}}">
+                                    <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.AlertCircle}" Fill="{StaticResource Brush.Danger}" Width="13" Height="13" Margin="0,0,6,0" />
+                                    <TextBlock Style="{StaticResource FilterError}" Text="{Binding ReferenceFilterError}" MaxWidth="440"
+                                               AutomationProperties.AutomationId="FpgaReferenceFilterError" AutomationProperties.LiveSetting="Assertive" />
+                                </StackPanel>
+
+                                <!-- IBP (C2) -->
+                                <Label Grid.Row="2" Grid.Column="0" Style="{StaticResource FieldLabel}" Margin="0,8,0,0" VerticalAlignment="Center"
+                                       Target="{Binding ElementName=UnderTestFilterPresetCombo}" Content="_IBP (C2)" />
+                                <ComboBox x:Name="UnderTestFilterPresetCombo" Grid.Row="2" Grid.Column="2" Margin="0,8,0,0"
+                                          ItemsSource="{Binding FilterPresets}" SelectedItem="{Binding SelectedUnderTestFilterPreset}" DisplayMemberPath="Label"
+                                          AutomationProperties.Name="Filtro de ruido del IBP (C2)" AutomationProperties.AutomationId="FpgaUnderTestFilterPreset"
+                                          ToolTip="Valores típicos del filtro de ruido; «Personalizado» para escribir otro en ns" />
+                                <StackPanel Grid.Row="2" Grid.Column="4" Orientation="Horizontal" Margin="0,8,0,0">
+                                    <TextBox Style="{StaticResource FilterNsBox}"
+                                             Text="{Binding UnderTestFilterNs, UpdateSourceTrigger=LostFocus}"
+                                             Tag="{Binding UnderTestFilterError}" AutomationProperties.HelpText="{Binding UnderTestFilterError}"
+                                             IsReadOnly="{Binding SelectedUnderTestFilterPreset.IsCustom, Converter={StaticResource InverseBooleanConverter}, FallbackValue=True}"
+                                             AutomationProperties.Name="Filtro de ruido del IBP en nanosegundos" AutomationProperties.AutomationId="FpgaUnderTestFilterNs" />
+                                    <TextBlock Text="ns" Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                </StackPanel>
+                                <TextBlock Grid.Row="2" Grid.Column="5" Margin="12,8,0,0" Style="{StaticResource FilterMaxFrequency}" Text="{Binding UnderTestMaxFrequencyText}"
+                                           AutomationProperties.AutomationId="FpgaUnderTestMaxFrequency" AutomationProperties.Name="Frecuencia máxima del filtro del IBP"
+                                           AutomationProperties.HelpText="{Binding UnderTestMaxFrequencyText}" />
+                                <StackPanel Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="4" Orientation="Horizontal" Margin="0,4,0,0"
+                                            Visibility="{Binding UnderTestFilterError, Converter={StaticResource NullToCollapsedConverter}}">
+                                    <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.AlertCircle}" Fill="{StaticResource Brush.Danger}" Width="13" Height="13" Margin="0,0,6,0" />
+                                    <TextBlock Style="{StaticResource FilterError}" Text="{Binding UnderTestFilterError}" MaxWidth="440"
+                                               AutomationProperties.AutomationId="FpgaUnderTestFilterError" AutomationProperties.LiveSetting="Assertive" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!--
+                                Estado de la placa (leído con CH? al conectar, al guardar y tras «Probar filtro»): franja discreta bajo los
+                                filtros para comparar lo configurado con lo que tiene la placa (firmware y, por canal, entrada, flanco y
+                                filtro). Solo se ve con el equipo conectado. Va en esta columna (con desplazamiento) para no quitarle
+                                altura al registro de la columna izquierda.
+                            -->
+                            <Border Background="{StaticResource Brush.SurfaceAlt}" CornerRadius="6" Padding="10,7" Margin="0,12,0,0"
+                                    Visibility="{Binding BoardSummaryText, Converter={StaticResource NullToCollapsedConverter}}">
+                                <DockPanel>
+                                    <!-- Sugerencia 1: reenviar a la placa lo guardado (útil tras un *RST o un corte de alimentación) -->
+                                    <Button DockPanel.Dock="Right" Content="Restaurar configuración de la placa" Command="{Binding RestoreBoardCommand}"
+                                            Style="{StaticResource Style.Button.Secondary}" MinHeight="32" Padding="12,0" FontSize="13" Margin="12,0,0,0"
+                                            VerticalAlignment="Center" behaviors:FieldAssist.Icon="{StaticResource Icon.Undo}" ToolTipService.ShowOnDisabled="True"
+                                            ToolTip="Vuelve a enviar a la placa la fuente, el flanco y el filtro guardados de C1 y C2, y lo comprueba."
+                                            AutomationProperties.Name="Restaurar configuración de la placa" AutomationProperties.AutomationId="FpgaRestoreBoardButton"
+                                            AutomationProperties.HelpText="Vuelve a enviar a la placa la fuente, el flanco y el filtro guardados de C1 y C2, y lo comprueba." />
+                                    <Path DockPanel.Dock="Left" Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Info}" Fill="{StaticResource Brush.TextSubtle}"
+                                          Width="13" Height="13" Margin="0,2,8,0" VerticalAlignment="Top" />
+                                        <TextBlock FontSize="12" Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                               AutomationProperties.AutomationId="FpgaBoardSummary" AutomationProperties.Name="Estado de la placa"
+                                               AutomationProperties.HelpText="{Binding BoardSummaryText}" AutomationProperties.LiveSetting="Polite">
+                                        <TextBlock.ToolTip>Configuración que tiene ahora la placa (leída con CH?). Se vuelve a leer al guardar la configuración.</TextBlock.ToolTip><Run Text="Estado de la placa:" FontWeight="SemiBold" /> <Run Text="{Binding BoardSummaryText, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DockPanel>
+                            </Border>
+
                             <Grid Margin="0,4,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -343,27 +523,14 @@
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <StackPanel Grid.Row="0" Grid.Column="0">
-                                    <Label Style="{StaticResource FieldLabel}" Target="{Binding ElementName=ReferenceFilterBox}" Content="Filtro del patrón (C1) [ciclos de 10 ns]" />
-                                    <TextBox x:Name="ReferenceFilterBox" Style="{StaticResource NumberBox}" Text="{Binding ReferenceFilterText, UpdateSourceTrigger=PropertyChanged}"
-                                             AutomationProperties.Name="Filtro del canal del patrón" AutomationProperties.AutomationId="FpgaReferenceFilter"
-                                             ToolTip="Antirrebote: de 0 a 255 ciclos de 10 ns" />
-                                </StackPanel>
-                                <StackPanel Grid.Row="0" Grid.Column="2">
-                                    <Label Style="{StaticResource FieldLabel}" Target="{Binding ElementName=UnderTestFilterBox}" Content="Filtro del IBP (C2) [ciclos de 10 ns]" />
-                                    <TextBox x:Name="UnderTestFilterBox" Style="{StaticResource NumberBox}" Text="{Binding UnderTestFilterText, UpdateSourceTrigger=PropertyChanged}"
-                                             AutomationProperties.Name="Filtro del canal del IBP" AutomationProperties.AutomationId="FpgaUnderTestFilter"
-                                             ToolTip="Antirrebote: de 0 a 255 ciclos de 10 ns" />
-                                </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.Column="0">
                                     <Label Style="{StaticResource FieldLabel}" Target="{Binding ElementName=FrequencyGateBox}" Content="Ventana de frecuencia [ms]" />
                                     <TextBox x:Name="FrequencyGateBox" Style="{StaticResource NumberBox}" Text="{Binding FrequencyGateText, UpdateSourceTrigger=PropertyChanged}"
                                              AutomationProperties.Name="Ventana de la medida de frecuencia en milisegundos" AutomationProperties.AutomationId="FpgaFrequencyGate"
                                              ToolTip="Tiempo de la medida de frecuencia al terminar cada fila (1 a 40 000 ms)" />
                                 </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.Column="2">
+                                <StackPanel Grid.Row="0" Grid.Column="2">
                                     <Label Style="{StaticResource FieldLabel}" Target="{Binding ElementName=ToleranceBox}" Content="Tolerancia de la validación [ppm]" />
                                     <TextBox x:Name="ToleranceBox" Style="{StaticResource NumberBox}" Text="{Binding ToleranceText, UpdateSourceTrigger=PropertyChanged}"
                                              AutomationProperties.Name="Tolerancia de la validación frente al FCA3100 en ppm" AutomationProperties.AutomationId="FpgaTolerancePpm"
@@ -403,16 +570,114 @@
                             </Border>
                         </StackPanel>
                     </Border>
+
+                    <!--
+                        Diagnóstico secundario «Probar filtro» (§16.2.4): plegado por defecto. Mide la misma entrada (BNC1) por C1 sin
+                        filtro y por C2 con el filtro, compara cuentas y restaura la configuración guardada. Mientras corre: barra
+                        indeterminada y «Cancelar prueba» (CancelCommand). Resultado: verde pasa, ámbar no pasa, rojo «ATENCIÓN».
+                    -->
+                    <Expander Style="{StaticResource Style.Expander.Secondary}" IsExpanded="False" Margin="0,14,0,0"
+                              AutomationProperties.Name="Diagnóstico: probar filtro" AutomationProperties.AutomationId="FpgaFilterTestExpander">
+                        <Expander.Header>
+                            <TextBlock Text="Diagnóstico: probar filtro" FontWeight="SemiBold" />
+                        </Expander.Header>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Style.Text.Caption}" TextWrapping="Wrap" FontSize="12.5"
+                                       Text="Prueba las dos entradas, una tras otra: primero la del patrón (BNC1) y después la del IBP (BNC2). En cada una cuenta la misma señal a la vez sin filtro y con su filtro, y compara las cuentas: si el filtro está bien elegido, salen iguales. Al terminar se restaura la configuración guardada." />
+                            <TextBlock Style="{StaticResource Style.Text.Caption}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Text="Necesita: señal conectada al BNC1 y al BNC2 (cada entrada se prueba con su propia señal), contador en AUTO y ninguna medición en curso." />
+
+                            <!-- QA6-005: qué filtro se va a probar (el guardado) y aviso si hay cambios sin guardar -->
+                            <Border Background="{StaticResource Brush.SurfaceAlt}" CornerRadius="6" Padding="10,7" Margin="0,10,0,0" HorizontalAlignment="Left"
+                                    Visibility="{Binding FilterTestTargetText, Converter={StaticResource NullToCollapsedConverter}, FallbackValue=Collapsed}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource Style.Icon}" Data="{StaticResource Icon.Tune}" Fill="{StaticResource Brush.TextSubtle}"
+                                          Width="13" Height="13" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding FilterTestTargetText}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="520"
+                                               AutomationProperties.AutomationId="FpgaFilterTestTarget" AutomationProperties.Name="Filtro que se va a probar"
+                                               AutomationProperties.HelpText="{Binding FilterTestTargetText}" AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </Border>
+                            <ContentControl Style="{StaticResource Style.Callout.Warning}" Margin="0,8,0,0"
+                                            Content="Tienes cambios sin guardar: la prueba usará la configuración guardada. Pulsa Guardar antes si quieres probar el valor nuevo."
+                                            Visibility="{Binding HasUnsavedSettings, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                            AutomationProperties.AutomationId="FpgaUnsavedSettingsWarning" AutomationProperties.Name="Aviso de cambios sin guardar"
+                                            AutomationProperties.HelpText="Tienes cambios sin guardar: la prueba usará la configuración guardada. Pulsa Guardar antes si quieres probar el valor nuevo."
+                                            AutomationProperties.LiveSetting="Polite" />
+
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Label Style="{StaticResource FieldLabel}" Margin="0,0,8,0" VerticalAlignment="Center"
+                                       Target="{Binding ElementName=FilterTestDurationBox}" Content="_Duración" />
+                                <TextBox x:Name="FilterTestDurationBox" Style="{StaticResource NumberBox}" Width="76" TextAlignment="Right"
+                                         Text="{Binding FilterTestDurationText, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding IsFilterTestRunning, Converter={StaticResource InverseBooleanConverter}}"
+                                         AutomationProperties.Name="Duración de la prueba del filtro en segundos" AutomationProperties.AutomationId="FpgaFilterTestDuration"
+                                         ToolTip="Segundos que se cuentan pulsos (1 a 600; 10 s por defecto)" />
+                                <TextBlock Text="s" Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Center" Margin="6,0,16,0" />
+                                <Button Content="Probar filtro" Command="{Binding RunFilterTestCommand}" Style="{StaticResource Style.Button.Secondary}" MinWidth="140"
+                                        behaviors:FieldAssist.Icon="{StaticResource Icon.Play}"
+                                        ToolTip="Prueba la entrada del patrón (BNC1) y la del IBP (BNC2): en cada una cuenta la misma señal sin filtro y con filtro durante el tiempo indicado. Se activa con el contador conectado, en AUTO y sin medición en curso."
+                                        ToolTipService.ShowOnDisabled="True"
+                                        AutomationProperties.Name="Probar filtro" AutomationProperties.AutomationId="FpgaRunFilterTestButton" />
+                                <Button x:Name="CancelFilterTestButton" Content="Cancelar prueba" Command="{Binding CancelCommand}" Style="{StaticResource Style.Button.Secondary}"
+                                        Margin="8,0,0,0" MinWidth="140"
+                                        Visibility="{Binding IsFilterTestRunning, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        behaviors:FieldAssist.Icon="{StaticResource Icon.Close}"
+                                        ToolTip="Detener la prueba; la configuración guardada se restaura igualmente"
+                                        AutomationProperties.Name="Cancelar prueba del filtro" AutomationProperties.AutomationId="FpgaCancelFilterTestButton" />
+                            </StackPanel>
+
+                            <StackPanel Margin="0,12,0,0" Visibility="{Binding IsFilterTestRunning, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        behaviors:ScrollAssist.BringIntoViewWhenShown="True">
+                                <TextBlock Style="{StaticResource Style.Text.Caption}" AutomationProperties.LiveSetting="Polite"
+                                           AutomationProperties.AutomationId="FpgaFilterTestRunningText">
+                                    <Run Text="Probando el filtro de las dos entradas," /> <Run Text="{Binding FilterTestDurationText, Mode=OneWay}" /> <Run Text="s cada una… no desconectes las señales del BNC1 ni del BNC2." />
+                                </TextBlock>
+                                <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0" Background="Transparent"
+                                             AutomationProperties.Name="Prueba del filtro en curso" AutomationProperties.AutomationId="FpgaFilterTestProgress" />
+                            </StackPanel>
+
+                            <ContentControl Style="{StaticResource FilterTestResultCallout}" Content="{Binding FilterTestResultText}" Margin="0,12,0,0"
+                                            Visibility="{Binding HasFilterTestResult, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                            behaviors:ScrollAssist.BringIntoViewWhenShown="True"
+                                            AutomationProperties.Name="Resultado de la prueba del filtro" AutomationProperties.HelpText="{Binding FilterTestResultText}"
+                                            AutomationProperties.AutomationId="FpgaFilterTestResult" AutomationProperties.LiveSetting="Assertive" />
+                            <!-- El resultado de las dos pasadas (BNC1 y BNC2) puede ser multilínea: la plantilla del aviso ajusta el texto
+                                 (TextWrapping="Wrap") y respeta los saltos de línea. -->
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
 
         <!-- Pie -->
         <DockPanel Grid.Row="3" Margin="0,16,0,0">
-            <Button DockPanel.Dock="Right" Content="Cerrar" IsCancel="True" Style="{StaticResource Style.Button.Secondary}" Command="{Binding CloseCommand}" MinWidth="110"
-                    AutomationProperties.AutomationId="FpgaCloseButton" />
-            <TextBlock Text="La conexión se mantiene al cerrar este panel y se cierra al salir de la aplicación."
-                       Style="{StaticResource Style.Text.Caption}" VerticalAlignment="Center" />
+            <Button DockPanel.Dock="Right" Content="Cerrar" IsCancel="True" Command="{Binding CloseCommand}" MinWidth="110"
+                    IsEnabled="{Binding CanClose, FallbackValue=True}" ToolTipService.ShowOnDisabled="True"
+                    AutomationProperties.AutomationId="FpgaCloseButton">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource Style.Button.Secondary}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CanClose, FallbackValue=True}" Value="False">
+                                <Setter Property="ToolTip" Value="Se activa al terminar la prueba del filtro (o al pulsar «Cancelar prueba»)" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" AutomationProperties.AutomationId="FpgaFooterText">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource Style.Text.Caption}">
+                        <Setter Property="Text" Value="La conexión se mantiene al cerrar este panel y se cierra al salir de la aplicación." />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CanClose, FallbackValue=True}" Value="False">
+                                <Setter Property="Text" Value="Prueba del filtro en curso: el panel se podrá cerrar cuando termine o al pulsar «Cancelar prueba»." />
+                                <Setter Property="Foreground" Value="{StaticResource Brush.Warning}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
         </DockPanel>
     </Grid>
 </Window>

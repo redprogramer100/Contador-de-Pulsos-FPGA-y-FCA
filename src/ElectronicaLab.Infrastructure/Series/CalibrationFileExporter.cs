@@ -237,6 +237,17 @@ public sealed class CalibrationFileExporter : ICalibrationExporter
             }
         }
 
+        // Trazabilidad del FPGA al final del archivo: la cabecera y la tabla empiezan en la misma línea que en la v3.0.
+        IReadOnlyList<(string Key, object? Value)> fpgaTrace = SeriesTableLayout.FpgaTraceHeader(calibration, counters);
+        if (fpgaTrace.Count > 0)
+        {
+            builder.AppendLine();
+            foreach ((string key, object? value) in fpgaTrace)
+            {
+                AppendCsvLine(builder, [key, value]);
+            }
+        }
+
         await File.WriteAllTextAsync(path, builder.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), cancellationToken).ConfigureAwait(false);
     }
 
@@ -246,7 +257,7 @@ public sealed class CalibrationFileExporter : ICalibrationExporter
     private static void AddMeasurementSummarySheet(XLWorkbook workbook, CalibrationDocument calibration, ExportHeader header, IReadOnlyList<CounterExportInfo> counters)
     {
         IXLWorksheet sheet = workbook.Worksheets.Add(SummarySheet);
-        int row = WriteTitleAndPairs(sheet, SeriesTableLayout.DocumentHeader(calibration, header, counters));
+        int row = WriteTitleAndPairs(sheet, SeriesTableLayout.SummaryHeader(calibration, header, counters));
         WriteSection(sheet, ref row, "Mediciones por punto de caudal");
         WriteTable(
             sheet,
@@ -313,7 +324,7 @@ public sealed class CalibrationFileExporter : ICalibrationExporter
         CalibrationInputs inputs = results.Inputs;
         bool several = calibration.SelectedCounters.Count > 1;
         IXLWorksheet sheet = workbook.Worksheets.Add(SummarySheet);
-        int row = WriteTitleAndPairs(sheet, SeriesTableLayout.DocumentHeader(calibration, results.Header, results.Counters));
+        int row = WriteTitleAndPairs(sheet, SeriesTableLayout.SummaryHeader(calibration, results.Header, results.Counters));
         WriteSection(sheet, ref row, "Datos comunes del cálculo");
         WritePairs(sheet, ref row,
         [

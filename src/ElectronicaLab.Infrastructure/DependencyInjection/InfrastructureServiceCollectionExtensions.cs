@@ -136,6 +136,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IPulseCounter>(provider => new FpgaPulseCounter(
             provider.GetRequiredService<IFpgaCounterClient>(),
             provider.GetRequiredService<TimeProvider>(),
-            TimeSpan.FromMilliseconds(provider.GetRequiredService<IOptions<FpgaOptions>>().Value.GateEndMarginMilliseconds)));
+            TimeSpan.FromMilliseconds(provider.GetRequiredService<IOptions<FpgaOptions>>().Value.GateEndMarginMilliseconds),
+            provider.GetService<FpgaFilterLimitMonitor>()));
     }
 }

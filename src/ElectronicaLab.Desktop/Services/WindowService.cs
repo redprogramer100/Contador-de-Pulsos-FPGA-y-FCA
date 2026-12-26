@@ -68,7 +68,13 @@ public sealed class WindowService : IWindowService
     public void ShowFca3100ConnectionDialog() => ShowDialog(new Fca3100ConnectionDialog(), Resolve<Fca3100ConnectionViewModel>());
 
     /// <inheritdoc />
-    public void ShowFpgaConnectionDialog() => ShowDialog(new FpgaConnectionDialog(), Resolve<FpgaConnectionViewModel>());
+    public void ShowFpgaConnectionDialog(bool isMeasurementInProgress = false)
+    {
+        FpgaConnectionViewModel viewModel = Resolve<FpgaConnectionViewModel>();
+        viewModel.IsMeasurementInProgress = isMeasurementInProgress;
+        // Mientras corre «Probar filtro» la propia vista impide cerrar (CanClose, QA6-004).
+        ShowDialog(new FpgaConnectionDialog(), viewModel);
+    }
 
     /// <inheritdoc />
     public void ShowInstrumentLibraryDialog()

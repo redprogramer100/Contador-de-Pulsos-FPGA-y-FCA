@@ -35,6 +35,12 @@ public sealed partial class InstrumentLibraryViewModel : ObservableObject, IDial
     private InstrumentListItemViewModel? _selectedInstrument;
     private string? _shownWarning;
 
+    /// <summary>
+    /// <c>true</c> mientras <see cref="ReloadAsync"/> reconstruye la lista. Al vaciarla, la lista de la vista empuja
+    /// <c>SelectedInstrument = null</c>; ese cambio no lo pide el usuario y no debe preguntar por cambios sin guardar.
+    /// </summary>
+    private bool _isReloading;
+
     /// <summary>Copia de trabajo del instrumento elegido (o nuevo), o <c>null</c> si no hay ninguno.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasEditor), nameof(HasUnsavedChanges))]
@@ -186,6 +192,8 @@ public sealed partial class InstrumentLibraryViewModel : ObservableObject, IDial
                 StatusText = "No había cambios que guardar.";
                 break;
             default:
+                // Ya está guardado: la copia de trabajo deja de tener cambios pendientes antes de recargar.
+                editor.MarkClean();
                 await ReloadAsync(editor.Kind, editor.Code.Trim()).ConfigureAwait(true);
                 StatusText = result.Changes.Count == 1
                     ? "Guardado y firmado. Se registró 1 cambio en la auditoría y el asistente recalculará con los datos nuevos."
@@ -360,6 +368,12 @@ public sealed partial class InstrumentLibraryViewModel : ObservableObject, IDial
 
     private void TrySelect(InstrumentListItemViewModel? value)
     {
+        if (_isReloading)
+        {
+            // Selección empujada por la lista al reconstruirse: se ignora; ReloadAsync elige el instrumento al terminar.
+            return;
+        }
+
         if (ReferenceEquals(value, _selectedInstrument) || IsBusy)
         {
             // También al estar ocupado: se vuelve a notificar para que la lista muestre la selección real.
@@ -438,17 +452,7 @@ public sealed partial class InstrumentLibraryViewModel : ObservableObject, IDial
             IsBusy = false;
         }
 
-        Instruments.Clear();
-        DateTime today = Today;
-        foreach (PatronFlujo standard in _saved.Patrones)
-        {
-            Instruments.Add(new InstrumentListItemViewModel(InstrumentKind.Standard, standard.Codigo, standard.Descripcion, CertificateValidity.Evaluate(standard.FechaCalibracion, Math.Max(0, standard.VigenciaAnios), today)));
-        }
-
-        foreach (InstrumentoAuxiliar auxiliary in _saved.Auxiliares)
-        {
-            Instruments.Add(new InstrumentListItemViewModel(InstrumentKind.Auxiliary, auxiliary.Codigo, auxiliary.Descripcion, CertificateValidity.Evaluate(auxiliary.FechaCalibracion, Math.Max(0, auxiliary.VigenciaAnios), today)));
-        }
+        RebuildInstrumentList(_saved);
 
         OnPropertyChanged(nameof(ValidityWarningText));
         OnPropertyChanged(nameof(LibraryWarningText));
@@ -467,6 +471,33 @@ public sealed partial class InstrumentLibraryViewModel : ObservableObject, IDial
         AddStandardCommand.NotifyCanExecuteChanged();
         AddAuxiliaryCommand.NotifyCanExecuteChanged();
         ShowLibraryWarningOnce();
+    }
+
+    /// <summary>
+    /// Vuelve a llenar <see cref="Instruments"/> desde la biblioteca guardada sin pedir confirmaciones: la lista de la vista
+    /// pierde su selección al vaciarse y eso no es un cambio de instrumento hecho por el usuario.
+    /// </summary>
+    private void RebuildInstrumentList(BibliotecaInstrumentos library)
+    {
+        _isReloading = true;
+        try
+        {
+            Instruments.Clear();
+            DateTime today = Today;
+            foreach (PatronFlujo standard in library.Patrones)
+            {
+                Instruments.Add(new InstrumentListItemViewModel(InstrumentKind.Standard, standard.Codigo, standard.Descripcion, CertificateValidity.Evaluate(standard.FechaCalibracion, Math.Max(0, standard.VigenciaAnios), today)));
+            }
+
+            foreach (InstrumentoAuxiliar auxiliary in library.Auxiliares)
+            {
+                Instruments.Add(new InstrumentListItemViewModel(InstrumentKind.Auxiliary, auxiliary.Codigo, auxiliary.Descripcion, CertificateValidity.Evaluate(auxiliary.FechaCalibracion, Math.Max(0, auxiliary.VigenciaAnios), today)));
+            }
+        }
+        finally
+        {
+            _isReloading = false;
+        }
     }
 
     /// <summary>

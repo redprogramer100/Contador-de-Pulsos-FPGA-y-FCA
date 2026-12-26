@@ -71,17 +71,52 @@ public sealed class FpgaPulseCounterTests : IDisposable
     }
 
     [Fact]
-    public async Task Prepare_AfterBoardPowerCycle_ReappliesTheBncSources()
+    public async Task Prepare_AfterBoardPowerCycle_ReappliesTheNoiseFilter()
     {
+        // Firmware v1.3: tras apagar la placa las fuentes ya son las de los BNC a 5 V, pero el filtro vuelve a 0.
         await _rig.ConnectAsync();
         _rig.Transport.PowerCycle();
-        Assert.Equal(0, _rig.Transport.SourceOf(1));
+        Assert.Equal(1, _rig.Transport.SourceOf(1));
+        Assert.Equal(3, _rig.Transport.SourceOf(2));
+        Assert.Equal(0, _rig.Transport.FilterOf(1));
 
         await _counter.PrepareGateAsync(TimeSpan.FromSeconds(1), CancellationToken.None);
 
-        Assert.Equal(1, _rig.Transport.SourceOf(1));
-        Assert.Equal(3, _rig.Transport.SourceOf(2));
-        Assert.Equal(2, _rig.Transport.Received.Count(command => command == "CH:SRC 1 1"));
+        Assert.Equal(FpgaNoiseFilter.RecommendedCycles, _rig.Transport.FilterOf(1));
+        Assert.Equal(FpgaNoiseFilter.RecommendedCycles, _rig.Transport.FilterOf(2));
+        Assert.Equal(2, _rig.Transport.Received.Count(command => command == "CH:FILT 1 20"));
+    }
+
+    [Fact]
+    public async Task Prepare_AfterBoardPowerCycle_WithOtherSource_ReappliesTheSource()
+    {
+        FpgaCounterSettings settings = FpgaCounterSettings.Default with { Reference = FpgaCounterSettings.Default.Reference with { Source = 5 } };
+        await _rig.ConnectAsync(settings);
+        _rig.Transport.PowerCycle();
+
+        await _counter.PrepareGateAsync(TimeSpan.FromSeconds(1), CancellationToken.None);
+
+        Assert.Equal(5, _rig.Transport.SourceOf(1));
+        Assert.Equal(2, _rig.Transport.Received.Count(command => command == "CH:SRC 1 5"));
+    }
+
+    [Fact]
+    public async Task MeasureFrequencies_NearTheFilterLimit_ReportsWarningWithoutFailing()
+    {
+        var monitor = new FpgaFilterLimitMonitor();
+        var counter = new FpgaPulseCounter(_rig.Client, _rig.Clock, TimeSpan.FromSeconds(3), monitor);
+
+        // Filtro de 1 µs: deja pasar hasta 500 kHz; una señal de 300 kHz supera el 50 % y se avisa.
+        FpgaCounterSettings settings = FpgaCounterSettings.Default with { Reference = FpgaCounterSettings.Default.Reference with { FilterCycles = 100 } };
+        _rig.Signal.ReferenceHz = 300_000;
+        await _rig.ConnectAsync(settings);
+
+        CounterFrequencies frequencies = await counter.MeasureFrequenciesAsync(CancellationToken.None);
+
+        Assert.NotNull(frequencies.ReferenceHz);
+        Assert.NotNull(monitor.WarningText);
+        Assert.Contains("Patrón (C1)", monitor.WarningText, StringComparison.Ordinal);
+        Assert.DoesNotContain("IBP", monitor.WarningText, StringComparison.Ordinal);
     }
 
     [Fact]

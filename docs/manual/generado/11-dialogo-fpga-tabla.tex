@@ -1,0 +1,15 @@
+% Generado por herramientas/generar_anotaciones.py desde img/anotaciones.json (11-dialogo-fpga.png). No editar a mano.
+\begin{TablaElementos}
+\FilaElemento{1}{Estado de la conexión}{Indica si el contador FPGA está conectado y en qué puerto.}
+\FilaElemento{2}{Puerto serie}{Elige el puerto USB del contador (los adaptadores FT232RL aparecen primero). El puerto de la CNC (COM11) no aparece nunca.}
+\FilaElemento{3}{Buscar}{Vuelve a buscar los puertos serie.}
+\FilaElemento{4}{Conectar / Desconectar}{Abre o cierra la comunicación con el contador FPGA.}
+\FilaElemento{5}{Estado del equipo}{Identidad de la placa, posición del selector (debe estar en AUTO para medir) y alarmas.}
+\FilaElemento{6}{Leer estado / Borrar alarmas}{Vuelve a leer el estado de la placa o borra las alarmas registradas.}
+\FilaElemento{7}{Factor de corrección [ppm]}{Corrige la base de tiempo del FPGA. Lo más seguro es usar la corrección sugerida en el paso 3.}
+\FilaElemento{8}{Filtro de ruido del patrón (C1)}{Ignora picos más cortos que el tiempo elegido. Recomendado: 200 ns para los BNC; debe ser más corto que el pulso más angosto.}
+\FilaElemento{9}{Filtro de ruido del IBP (C2)}{Lo mismo para la entrada del medidor bajo prueba.}
+\FilaElemento{10}{Frecuencia máxima}{Frecuencia más alta que deja pasar el filtro elegido.}
+\FilaElemento{11}{Estado de la placa}{Configuración que la placa tiene realmente (firmware, entradas, flanco y filtro de cada canal).}
+\FilaElemento{12}{Restaurar configuración de la placa}{Vuelve a enviar a la placa la configuración en uso y la comprueba. Úsalo si la placa se reinició o su estado no coincide.}
+\end{TablaElementos}

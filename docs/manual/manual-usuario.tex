@@ -1,0 +1,612 @@
+% Manual de usuario de Electrónica Lab v3.1 — compilar con XeLaTeX vía latexmk (ver herramientas/compilar.cmd).
+% Las capturas numeradas y sus tablas salen de img/anotaciones.json: no se editan a mano (generado/*.tex).
+\documentclass[11pt,a4paper,oneside]{report}
+\usepackage{manual-estilo}
+\graphicspath{{img/}}
+
+\newcommand{\Version}{3.1}
+\newcommand{\Fecha}{26 de diciembre de 2026}
+
+\hypersetup{pdftitle={Electrónica Lab - Manual de usuario v3.1},pdfauthor={Electrónica Lab},
+  pdfsubject={Calibración de caudalímetros de líquidos por comparación dinámica}}
+
+\begin{document}
+
+% ======================================================================== PORTADA
+\begin{titlepage}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[docAzul] (current page.north west) rectangle ([yshift=-9.5cm]current page.north east);
+  \fill[docTeal] ([yshift=-9.5cm]current page.north west) rectangle ([yshift=-9.9cm]current page.north east);
+  \node[anchor=north west,inner sep=0pt] at ([xshift=2.2cm,yshift=-2.2cm]current page.north west)
+    {\tikz{\clip[rounded corners=4pt] (0,0) rectangle (5.6,-1.5);
+           \node[anchor=north west,inner sep=0pt] at (-0.45,1.38) {\includegraphics[width=40.98cm]{04-panel-principal.png}};}};
+  \node[anchor=north west,text=white,align=left,font=\sffamily] at ([xshift=2.2cm,yshift=-4.6cm]current page.north west)
+    {{\fontsize{34}{40}\selectfont\bfseries Manual de usuario}\\[10pt]
+     {\Large Banco de calibración de caudalímetros de líquidos}\\[4pt]
+     {\large Comparación dinámica: medidor bajo prueba (IBP) contra patrón}};
+\end{tikzpicture}
+\vspace*{9.5cm}
+
+{\Large\bfseries\color{docAzul} Electrónica Lab}\par
+\vspace{4pt}
+{\large Versión de la aplicación: \textbf{\Version}}\par
+{\large Fecha: \Fecha}\par
+\vspace{1.2cm}
+
+\begin{minipage}{0.92\linewidth}\small\color{docGris}
+Guía de uso para técnicos de laboratorio. Explica, pantalla por pantalla, qué hace cada botón y cómo hacer una
+calibración completa: conectar los contadores (Tektronix FCA3100 y contador FPGA), medir varios caudales, calcular
+el factor del medidor (MF), el error y la incertidumbre, y exportar los resultados.
+
+En cada captura, los \textbf{números en círculos magenta} (\Marca{1}, \Marca{2}, …) señalan un elemento de la
+pantalla; la tabla de debajo explica qué hace y cuándo usarlo. Un recuadro magenta marca el control; un recuadro
+punteado marca una zona más grande. Cuando un número no cabe junto al control, una línea lo une con él.
+\end{minipage}
+
+\vfill
+{\small\color{docGris} Proyecto de grado · Calibración de caudalímetros de líquidos por comparación dinámica.\\
+© 2026 Electrónica Lab. Todos los derechos reservados.}
+\end{titlepage}
+\setcounter{page}{2}
+
+\tableofcontents
+
+% ======================================================================== 1
+\chapter{Introducción}
+
+\section{Para qué sirve}
+\textbf{Electrónica Lab} es la aplicación del banco de calibración de caudalímetros de líquidos. Calibra un
+caudalímetro (el \textbf{IBP}, \emph{instrumento bajo prueba}) comparándolo con un medidor de referencia calibrado
+(el \textbf{patrón}) mientras el líquido circula por los dos a la vez (\emph{comparación dinámica}).
+
+Los dos medidores dan pulsos. La aplicación cuenta los pulsos de cada uno durante un tiempo fijo con un contador
+electrónico, calcula cuánto volumen pasó por cada medidor y, a partir de ahí, obtiene:
+\begin{itemize}
+  \item el \textbf{factor del medidor (MF)} y el \textbf{error} del IBP en cada caudal,
+  \item el \textbf{KF corregido} (los pulsos por litro que debería tener el IBP),
+  \item la \textbf{incertidumbre} de cada resultado, con su presupuesto completo,
+  \item un archivo \textbf{Excel} con todas las mediciones, los resultados y las gráficas (o un CSV con las mediciones).
+\end{itemize}
+
+Se puede contar con dos contadores: el \textbf{Tektronix FCA3100} y el \textbf{contador FPGA} del laboratorio, o con
+los dos a la vez (\enquote{Ambos}) para comparar uno con otro.
+
+\section{Qué necesitas}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{4.2cm}X@{}}
+\toprule
+Elemento & Para qué \\ \midrule
+PC con Windows & Windows 10 o posterior (lo exige .NET 8). \\
+.NET 8 Desktop Runtime & La aplicación lo necesita para abrirse. Si al abrirla Windows pide instalar .NET, instala el
+\enquote{.NET Desktop Runtime 8} de Microsoft. \\
+NI-VISA & Controlador de National Instruments para comunicarse con el \textbf{FCA3100} por USB. Sin él, el FCA3100
+no aparece al pulsar \boton{Buscar}. \\
+Contador FCA3100 & Conectado por cable USB. Entrada A: patrón. Entrada B: IBP. \\
+Placa del contador FPGA & Conectada por USB a través de su adaptador \textbf{FT232RL} (aparece en Windows como
+\enquote{USB Serial Port}). Entrada BNC1: patrón. Entrada BNC2: IBP. Selector en \textbf{AUTO}. \\
+Una cuenta de usuario & La crea el administrador del laboratorio. No hay usuarios ni contraseñas por defecto. \\
+\bottomrule
+\end{tabularx}
+
+\section{Cómo abrir la aplicación}
+\begin{enumerate}
+  \item Haz doble clic en el acceso directo \textbf{\enquote{Electronica Lab v3.1}} del escritorio.
+  \item Si no está el acceso directo, abre la carpeta \texttt{publicado\bs v3.1} de la instalación y haz doble clic en
+        \ruta{ElectronicaLab.exe}.
+  \item Aparece la pantalla de carga y después el inicio de sesión (capítulo~\ref{cap:cuentas}).
+\end{enumerate}
+
+\begin{nota}[Dónde guarda sus datos]
+La aplicación guarda las cuentas, la configuración de los contadores, la biblioteca de patrones, el borrador de la
+calibración en curso y sus copias de respaldo en la carpeta \texttt{\%LOCALAPPDATA\%\bs ElectronicaLab} de tu usuario de
+Windows. No borres ni edites esos archivos a mano. Los archivos que exportas (Excel, CSV) se guardan donde tú elijas;
+por defecto, en \texttt{C:\bs Users\bs Public\bs Documents\bs Electronica Lab}.
+\end{nota}
+
+% ======================================================================== 2
+\chapter{Advertencias de seguridad}
+
+\begin{seguridad}[Lee esto antes de usar el banco]
+\begin{enumerate}
+  \item \textbf{COM11 es la máquina CNC del laboratorio.} La aplicación \emph{nunca} abre el puerto COM11: no aparece
+        en la lista de puertos del contador FPGA y, aunque alguien lo escribiera, la aplicación lo rechaza. No
+        intentes conectar nada a COM11 desde esta ni desde otra aplicación: enviarle datos puede mover o bloquear la
+        CNC.
+  \item \textbf{No escribas direcciones de instrumentos a mano.} Usa siempre \boton{Buscar} y elige el equipo de la
+        lista (FCA3100 por USB, contador FPGA por su adaptador FT232RL). La aplicación rechaza direcciones de red,
+        GPIB, alias y puertos serie escritos a mano justamente para no abrir un equipo equivocado.
+  \item \textbf{No calibres en modo simulación.} Si ves el aviso amarillo \textbf{\enquote{SIMULACIÓN}} o
+        \textbf{\enquote{MODO SIMULACIÓN}}, los pulsos los genera la propia aplicación: \emph{no son una medición real} y
+        los resultados no valen como calibración. El modo simulación solo sirve para aprender a usar la
+        aplicación o para pruebas. Pide al administrador que lo desactive antes de calibrar.
+  \item \textbf{No desconectes los cables de señal mientras se mide} o mientras corre la prueba del filtro.
+  \item \textbf{Comprueba la vigencia de los certificados.} Si el certificado del patrón está vencido, el resultado
+        sirve solo como referencia (la aplicación lo avisa en el paso 2).
+\end{enumerate}
+\end{seguridad}
+
+% ======================================================================== 3
+\chapter{Primer arranque y cuentas de usuario}\label{cap:cuentas}
+
+\section{Configuración inicial (solo la primera vez)}
+La primera vez que se abre la aplicación en un PC no hay ninguna cuenta. Aparece la ventana de configuración
+inicial para crear la cuenta del \textbf{administrador}.
+
+\begin{enumerate}
+  \item Escribe el usuario, el correo y la contraseña dos veces.
+  \item Pulsa \boton{Crear administrador}.
+  \item Guarda los códigos de recuperación que aparecen después (sección~\ref{sec:codigos}).
+\end{enumerate}
+
+\Captura{17-configuracion-inicial}{Configuración inicial: creación de la cuenta del administrador.}
+
+\section{Iniciar sesión}
+Cada vez que abres la aplicación tienes que iniciar sesión con tu usuario y tu contraseña.
+
+\Captura{01-login}{Ventana de inicio de sesión.}
+
+\begin{advertencia}[Bloqueo por intentos fallidos]
+Tras 5 contraseñas incorrectas seguidas, la cuenta se bloquea durante unos minutos (empieza en 1 minuto y puede
+llegar a 30 si se sigue fallando). Espera y vuelve a intentarlo, o usa \enquote{¿Olvidaste tu contraseña?}.
+\end{advertencia}
+
+\section{Códigos de recuperación}\label{sec:codigos}
+Al crear una cuenta, la aplicación muestra \textbf{8 códigos de recuperación}. Con uno de ellos puedes crear una
+contraseña nueva si la olvidas y no tienes acceso al correo. \textbf{Solo se muestran esta vez}: cópialos, guárdalos
+en un archivo o imprímelos, y guárdalos en un lugar seguro. Cada código sirve una sola vez.
+
+\Captura{18-codigos-recuperacion}{Códigos de recuperación (en el manual los códigos de ejemplo están tapados).}
+
+\section{Recuperar la contraseña}
+Si olvidaste tu contraseña, en el inicio de sesión pulsa \enquote{¿Olvidaste tu contraseña?}.
+\begin{enumerate}
+  \item \textbf{Con el correo:} escribe el correo de tu cuenta y pulsa \boton{Enviar código}. Llega un código de
+        8 dígitos, válido durante 15 minutos. Escríbelo y elige una contraseña nueva.
+  \item \textbf{Sin correo:} pulsa \enquote{Usar un código de recuperación} y escribe uno de los códigos que guardaste.
+\end{enumerate}
+El envío por correo solo funciona si el administrador configuró el servidor de correo (botón \boton{Correo (SMTP)}
+del panel principal).
+
+\Captura{02-recuperar-contrasena}{Recuperación de la contraseña.}
+
+\section{Cambiar la contraseña}
+Desde el panel principal, pulsa \boton{Cambiar contraseña}. La contraseña nueva debe tener \textbf{al menos 10
+caracteres}; cuanto más larga, más segura.
+
+\Captura{19-cambiar-contrasena}{Cambio de contraseña.}
+
+\section{Pantalla de carga}
+Después de iniciar sesión, la aplicación prepara la base de datos, los equipos y el panel. Solo hay que esperar.
+
+\Captura{03-carga}{Pantalla de carga.}
+
+\begin{nota}[La sesión se cierra sola]
+Si no tocas el teclado ni el ratón durante \textbf{15 minutos}, la sesión se cierra por seguridad y aparece el
+mensaje \enquote{Tu sesión se cerró tras 15 minutos sin actividad}. Mientras se está midiendo la sesión \emph{no} se
+cierra. Lo que ya estaba medido queda guardado en el borrador (capítulo~\ref{cap:borradores}).
+\end{nota}
+
+% ======================================================================== 4
+\chapter{Panel principal}
+El panel principal tiene a la izquierda la barra de navegación (calibración, equipos y patrones, y abajo la cuenta)
+y a la derecha el área de trabajo con el asistente de calibración de 3 pasos.
+
+\Captura{04-panel-principal}{Panel principal con el asistente de calibración.}
+
+\begin{consejo}[Atajos de teclado]
+\tecla{F5} inicia la medición y \tecla{F6} la para (los mismos que los botones \boton{Iniciar} y \boton{Parar}).
+\end{consejo}
+
+% ======================================================================== 5
+\chapter{Conectar los instrumentos}\label{cap:instrumentos}
+Antes de medir, cada contador que vayas a usar debe estar conectado y listo. El FCA3100 y el contador FPGA tienen
+cada uno su ventana de conexión, que se abre desde la barra lateral o desde el paso 1 del asistente.
+
+\section{Contador Tektronix FCA3100}
+\begin{enumerate}
+  \item Conecta el FCA3100 al PC con el cable USB y enciéndelo.
+  \item Abre \boton{Contador FCA3100} en la barra lateral.
+  \item Pulsa \boton{Buscar} y elige el FCA3100 en la lista \campo{Instrumento}. \textbf{No escribas la dirección a mano.}
+  \item Pulsa \boton{Conectar}. Debajo aparecen el fabricante, el modelo, el número de serie y el firmware.
+  \item Revisa los ajustes de cada canal (A = patrón, B = IBP): rango de la señal, impedancia, nivel de disparo y
+        flanco, filtros. Normalmente: 1~M$\Omega$, DC.
+  \item Cierra la ventana. La conexión sigue abierta. En el paso 1 pulsa \boton{Armar} para dejarlo listo para contar.
+\end{enumerate}
+
+\Captura{10-dialogo-fca3100}{Ventana de conexión y configuración del FCA3100.}
+
+\section{Contador FPGA}\label{sec:fpga}
+\begin{enumerate}
+  \item Conecta la placa por USB, enciéndela y pon su selector en \textbf{AUTO}.
+  \item Conecta la señal del patrón al \textbf{BNC1} y la del IBP al \textbf{BNC2} (pulsos de 5~V).
+  \item Abre \boton{Contador FPGA} en la barra lateral (o \boton{Conexión…} en el paso 1).
+  \item Elige el puerto en \campo{Puerto serie}: los adaptadores FT232RL aparecen primero, con la etiqueta
+        \textbf{FT232RL}. Si no aparece, pulsa \boton{Buscar}. \textbf{COM11 no aparece nunca}: es la CNC.
+  \item Pulsa \boton{Conectar}. La aplicación comprueba que el equipo responde como contador FPGA (identificación
+        \codigo{*IDN?}) antes de enviarle nada más.
+  \item En \textbf{Estado del equipo} comprueba: selector \textbf{AUTO} y \textbf{Sin alarmas}. Si hay alarmas
+        antiguas, pulsa \boton{Borrar alarmas}.
+  \item Revisa el factor de corrección [ppm] y el filtro de ruido (abajo). Si cambias algo, pulsa
+        \boton{Guardar configuración}: se aplica al contador y se guarda para la próxima vez.
+  \item Opcional: en \textbf{3 · Lectura de prueba} pulsa \boton{Lectura de prueba (1 s)} para comprobar que llegan
+        pulsos por los dos canales.
+\end{enumerate}
+
+\Captura{11-dialogo-fpga}{Ventana \enquote{Conexión contador FPGA}.}
+
+\subsection{Factor de corrección [ppm]}
+El reloj de la placa FPGA no es perfecto: puede adelantar o atrasar unas partes por millón (ppm). El factor de
+corrección lo compensa: \emph{tiempo corregido = tiempo del FPGA $\cdot$ (1 + ppm $\cdot$ 10$^{-6}$)}. Es negativo
+si el FPGA mide frecuencias de menos. \textbf{Lo más seguro es usar la \enquote{corrección sugerida}} que calcula el
+paso 3 al medir con \enquote{Ambos} (sección~\ref{sec:validacion}). Cambiar el ppm a mitad de un punto bloquea
+\boton{Iniciar} hasta terminar o restablecer ese punto.
+
+\subsection{Filtro de ruido}
+Los cables y los BNC pueden captar \textbf{picos de ruido} muy cortos que el contador contaría como pulsos de más.
+El filtro de ruido hace que un cambio de la señal solo se cuente si dura al menos el tiempo elegido; los picos más
+cortos se ignoran. Se configura por separado para el patrón (C1) y para el IBP (C2).
+
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+\textbf{Opción} & \textbf{Frecuencia máxima} & \textbf{Cuándo usarla} \\ \midrule
+Apagado & $\approx$ 50~MHz & Señal limpia (no recomendado en el banco). \\
+100~ns & $\approx$ 5~MHz & Ruido leve. \\
+\textbf{200~ns (recomendado)} & \textbf{$\approx$ 2,5~MHz} & \textbf{Pulsos de los BNC (kHz) con ruido. Es el valor por defecto.} \\
+1~µs & $\approx$ 500~kHz & Ruido fuerte y señal lenta. \\
+Personalizado & según el valor & De 0 a 2550~ns, en pasos de 10~ns. \\
+\bottomrule
+\end{tabularx}
+
+\medskip
+\textbf{Regla:} el filtro tiene que ser \textbf{más corto que el pulso más angosto} de la señal; si no, se pierden
+pulsos. La frecuencia máxima que deja pasar es aproximadamente $1 / (2 \times \text{filtro})$ y se muestra al lado
+de cada canal (\enquote{máx. $\approx$ 2,5 MHz}). Si la señal medida supera la mitad de esa frecuencia, la aplicación
+muestra un \textbf{aviso de límite} (no bloquea): baja el filtro de ese canal.
+
+\begin{nota}[La placa olvida el filtro al apagarse]
+El filtro no queda grabado en la placa: se pierde al apagarla. Por eso la aplicación lo vuelve a enviar al conectar
+y comprueba la configuración de la placa antes de cada fila. El recuadro \textbf{Estado de la placa} muestra la
+configuración que la placa tiene \emph{de verdad} (firmware, entrada, flanco y filtro de cada canal). Si no coincide
+con lo elegido (por ejemplo, porque la placa se reinició), pulsa \boton{Restaurar configuración de la placa}: vuelve
+a enviar la configuración en uso y la comprueba.
+\end{nota}
+
+\subsection{Diagnóstico: probar el filtro}
+Sirve para comprobar que el filtro elegido \textbf{no pierde pulsos buenos}. Despliega la sección
+\enquote{Diagnóstico: probar filtro} (más abajo en la columna de configuración).
+
+\begin{enumerate}
+  \item Conecta señal al BNC1 y al BNC2, con el selector en AUTO y \textbf{sin ninguna medición en curso}.
+  \item Si cambiaste el filtro, pulsa antes \boton{Guardar configuración}: la prueba usa el filtro
+        \emph{guardado} (lo indica la línea \enquote{Se probará el filtro guardado…}).
+  \item Elige la \campo{Duración} (10~s por entrada por defecto) y pulsa \boton{Probar filtro}.
+  \item La prueba hace dos pasadas: primero la entrada del patrón (BNC1) y después la del IBP (BNC2). En cada una
+        cuenta la misma señal a la vez \emph{sin} filtro y \emph{con} filtro.
+  \item Al terminar, la aplicación restaura sola la configuración guardada de la placa.
+\end{enumerate}
+
+\Captura{12-fpga-probar-filtro}{Resultado de la prueba del filtro.}
+
+\textbf{Cómo leer el resultado:}
+\begin{itemize}
+  \item \textbf{Verde, \enquote{El filtro no pierde pulsos en las dos entradas}}: en cada entrada las dos cuentas
+        salen iguales (se admite $\pm 1$ pulso). El filtro está bien elegido.
+  \item \textbf{No pasa}: con filtro se contaron menos pulsos que sin filtro. El filtro es demasiado largo para esa
+        señal: elige uno más corto, guarda y repite la prueba.
+  \item \textbf{\enquote{Sin señal en BNC2 5 V…}} (o BNC1): esa entrada no recibió pulsos. No es un fallo del filtro:
+        conecta la señal y repite.
+  \item \textbf{\enquote{No se ejecutó: hay una medición o compuerta en curso}}: espera a que termine la medición.
+\end{itemize}
+
+Mientras corre la prueba no se puede cerrar la ventana ni volver a pulsar \boton{Probar filtro}:
+
+\Captura{12b-fpga-probar-filtro-en-curso}{Prueba del filtro en curso.}
+
+% ======================================================================== 6
+\chapter{Configuración de patrones}\label{cap:patrones}
+La \textbf{biblioteca de instrumentos} guarda los patrones de caudal y los instrumentos auxiliares (sensores de
+temperatura y de presión) con los datos de su certificado de calibración. El paso 2 toma de aquí el patrón y el
+paso 3 los sensores. Se abre con \boton{Configuración de patrones} en la barra lateral.
+
+\section{La biblioteca}
+\begin{itemize}
+  \item A la izquierda, la lista con el color de la vigencia: \textcolor{docVerde}{\textbf{verde}} vigente,
+        \textcolor{docNaranja}{\textbf{ámbar}} vence en menos de 30 días, \textcolor{docRojo}{\textbf{rojo}} vencido.
+  \item Haz clic en un instrumento para editarlo, o pulsa \boton{Nuevo patrón} / \boton{Nuevo auxiliar}.
+  \item Copia los datos tal como figuran en el certificado: código, número de certificado, laboratorio, fecha de
+        calibración, años de vigencia e incertidumbres.
+\end{itemize}
+
+\Captura{13-configuracion-patrones}{Configuración de patrones: datos del certificado.}
+
+\section{Polinomio MFp(Q) del patrón}
+El MF del patrón cambia un poco con el caudal. La aplicación lo calcula para cada caudal con un polinomio de grado~3:
+\[ \mathrm{MF_p}(Q) = b_0 + b_1 Q + b_2 Q^2 + b_3 Q^3 \]
+Hay dos formas de obtener los coeficientes:
+\begin{enumerate}
+  \item \textbf{Escribirlos a mano} si el certificado los trae.
+  \item \textbf{Calcularlos en la aplicación}: copia en \campo{Puntos del certificado} el caudal y el MF de cada punto
+        y pulsa \boton{Ajustar polinomio desde puntos}. Hacen falta \textbf{4 caudales distintos o más}.
+\end{enumerate}
+
+\Captura{13b-configuracion-patrones-polinomio}{Puntos del certificado y ajuste del polinomio.}
+
+\section{Firma electrónica}
+Guardar, eliminar un instrumento o restaurar una copia pide tu \textbf{firma electrónica}: revisa la lista de
+cambios, vuelve a escribir tu contraseña y, si quieres, indica el motivo (por ejemplo, el número del certificado
+nuevo). Queda registrado en la auditoría con tu usuario, la fecha y la hora.
+
+\Captura{14-firma-electronica}{Firma electrónica.}
+
+\begin{advertencia}
+Las contraseñas incorrectas en la firma cuentan igual que en el inicio de sesión: si fallas varias veces seguidas,
+la sesión se cierra.
+\end{advertencia}
+
+\section{Copias de respaldo y restaurar}
+Antes de cada guardado la aplicación hace una copia de la biblioteca y conserva las 10 últimas. Para volver a una
+versión anterior, pulsa \boton{Restaurar copia anterior}, elige la copia, revisa \enquote{Qué cambiaría} y pulsa
+\boton{Restaurar esta copia} (pide la firma). Antes de restaurar se guarda la biblioteca actual, así que también se
+puede deshacer.
+
+\Captura{16-restaurar-respaldo}{Restaurar una copia de respaldo de la biblioteca.}
+
+% ======================================================================== 7
+\chapter{Calibración paso a paso}\label{cap:calibracion}
+El asistente tiene tres pasos: \textbf{1 Conexión y adquisición}, \textbf{2 MF y error} y \textbf{3 Incertidumbre}.
+Puedes ir y volver entre pasos con \boton{Anterior} y \boton{Siguiente} sin perder datos.
+
+\begin{nota}[Resumen del procedimiento]
+\begin{enumerate}
+  \item Elige el contador y deja los equipos listos.
+  \item Escribe los datos de la serie (método, KF, T y N).
+  \item Ajusta la línea de flujo al primer caudal y, cuando esté estable, pulsa \boton{Iniciar}.
+  \item Al terminar el punto, escribe temperaturas y presiones de cada fila.
+  \item Para otro caudal: \boton{Siguiente caudal}, ajusta la línea, espera a que se estabilice y pulsa \boton{Iniciar}.
+        Repite (hasta 10 caudales).
+  \item \boton{Siguiente}: revisa MF y error. \boton{Siguiente}: completa la incertidumbre y exporta.
+\end{enumerate}
+\end{nota}
+
+\section{Paso 1: conexión y adquisición}
+
+\subsection{Preparar la serie}
+\begin{enumerate}
+  \item \textbf{Contador:} elige \boton{FCA3100}, \boton{FPGA} o \boton{Ambos}. Con \enquote{Ambos} los dos contadores
+        reciben las mismas señales y cuentan a la vez; después se comparan. En cuanto haya lecturas en la tabla, la
+        elección queda fija (para cambiarla hay que usar \enquote{Restablecer todo}).
+  \item \textbf{FCA3100:} pulsa \boton{Buscar}, \boton{Conectar} y \boton{Armar}, en ese orden. El punto verde
+        indica que está listo.
+  \item \textbf{FPGA:} debe decir \enquote{Listo para medir}. Si no, pulsa \boton{Conexión…} (sección~\ref{sec:fpga}).
+  \item \textbf{Serie:} elige el método (\enquote{Masa–volumen} o \enquote{Volumen–volumen}, según el patrón), escribe
+        el \textbf{KF del patrón} y el \textbf{KF del IBP} (pulsos por litro; se admite coma o punto decimal).
+  \item \textbf{T y N:} T es el tiempo de cada medición en segundos y N el número de repeticiones (filas) por caudal.
+        El procedimiento pide \textbf{al menos 120~s y 4 repeticiones}. Se admiten hasta \textbf{30 filas por caudal}.
+\end{enumerate}
+
+\Captura{05a-paso1-listo-para-medir}{Paso 1 antes de medir: contador, serie y medición.}
+
+\begin{advertencia}[Aviso de simulación]
+El aviso amarillo \enquote{SIMULACIÓN} (\Marca{2} en la figura anterior) y la franja \enquote{MODO SIMULACIÓN} indican
+que los pulsos no son reales. No calibres así.
+\end{advertencia}
+
+\subsection{Medir un caudal}
+\begin{enumerate}
+  \item Ajusta a mano la línea de flujo al caudal que quieres calibrar y espera a que esté \textbf{estable}.
+  \item Pulsa \boton{Iniciar} (\tecla{F5}). Se miden una tras otra las N filas de T segundos del punto elegido.
+  \item Mientras se mide, la tarjeta del punto muestra un cronómetro; cada fila muestra \enquote{Contando…} con su
+        barra de progreso y los pulsos en vivo. La conexión, la serie y los demás puntos quedan bloqueados.
+  \item Con \enquote{Ambos}, las columnas azules son del FCA3100 y las moradas del FPGA, y se muestra la
+        \textbf{diferencia de arranque} entre los dos contadores en cada fila.
+  \item \boton{Parar} (\tecla{F6}) detiene la medición y descarta la fila en curso. \boton{Terminar} cierra el punto
+        con las filas completas.
+\end{enumerate}
+
+\Captura{06-paso1-midiendo}{Paso 1 durante la medición.}
+
+\subsection{Varios caudales, temperaturas y presiones}
+\begin{enumerate}
+  \item Cuando el punto termina, escribe en cada fila la \textbf{temperatura} y la \textbf{presión} del patrón y del
+        IBP (columnas de la derecha). Son obligatorias. En masa–volumen, escribe también la densidad del patrón del
+        punto.
+  \item Para medir otro caudal pulsa \boton{Siguiente caudal}: se crea el punto nuevo (P2, P3…). Ajusta la línea
+        de flujo al nuevo caudal y, cuando esté estable, pulsa \boton{Iniciar}. Se admiten \textbf{hasta 10 puntos}.
+  \item Haz clic en la tarjeta de un punto para ver o completar sus filas.
+  \item \boton{Restablecer punto} borra las filas del punto elegido para medirlo otra vez; \boton{Eliminar punto} lo
+        quita; \boton{Restablecer todo} borra toda la calibración. Los tres piden confirmación.
+  \item Cuando todos los puntos estén medidos y completos, pulsa \boton{Siguiente}. Si falta algo, un mensaje dice
+        qué punto y qué fila (por ejemplo: \enquote{Punto 2 · Fila 1: falta o no es válido → Presión IBP}).
+\end{enumerate}
+
+\Captura{05-paso1-conexion-adquisicion}{Paso 1 con varios puntos de caudal medidos.}
+
+\begin{nota}
+No se escribe ningún caudal nominal: cada punto se rotula solo con el caudal medio medido del IBP
+(por ejemplo, \enquote{Punto 2 · Q = 300,45 L/min}). Con \enquote{Ambos}, \boton{Siguiente} exige al menos una
+lectura completa de cada contador en cada punto.
+\end{nota}
+
+\section{Paso 2: MF y error}
+\begin{enumerate}
+  \item Elige en la lista el \textbf{patrón} con el que mediste. Su certificado y su polinomio MFp(Q) entran en el
+        cálculo. Si el certificado está vencido aparece el aviso \enquote{Certificado del patrón vencido: el resultado
+        sirve solo como referencia}.
+  \item La tabla de resultados muestra, para cada punto y cada contador, MF $\pm$ U, error $\pm$ U y KF corregido.
+        Haz clic en una fila para ver su detalle abajo.
+  \item En el detalle, \campo{Ver detalle de} elige el contador; las pestañas muestran las filas del punto, las
+        diferencias entre contadores y los avisos del cálculo.
+\end{enumerate}
+El error se calcula como $E = (1 - \mathrm{MF}) \cdot 100$ [\%].
+
+\Captura{07-paso2-mf-error}{Paso 2: factor del medidor y error.}
+
+\section{Paso 3: incertidumbre}
+\begin{enumerate}
+  \item Elige los \textbf{sensores} de temperatura y presión usados en el patrón y en el IBP.
+  \item Para cada punto, escribe las \textbf{condiciones ambientales} (abajo a la izquierda; desplaza el panel).
+  \item Revisa el resultado de cada punto: MF $\pm$ U y error $\pm$ U, con su presupuesto de incertidumbre.
+  \item Pulsa \boton{Exportar a Excel} para guardar el informe (capítulo~\ref{cap:exportar}).
+\end{enumerate}
+
+\Captura{08-paso3-incertidumbre}{Paso 3: incertidumbre y presupuesto.}
+
+\subsection{Condiciones ambientales}
+Para cada punto se escriben la temperatura [°C], la humedad relativa [\%] y la presión atmosférica [hPa] al
+\textbf{inicio} y al \textbf{final}. Para pasar a otro punto, haz clic en él en la tabla de la derecha. Aquí también
+están la temperatura de referencia (20~°C por defecto), el factor de cobertura $k$ ($k = 2$, $\approx$ 95~\%) y la
+opción de aplicar el piso de CMC del laboratorio.
+
+\Captura{08b-paso3-condiciones-ambientales}{Paso 3: condiciones ambientales del punto.}
+
+\subsection{Validación FPGA frente al FCA3100}\label{sec:validacion}
+Solo aparece si mediste con \enquote{Ambos}. Es \textbf{información secundaria}: no cambia los resultados de la
+calibración. Sirve para comprobar el reloj del contador FPGA comparándolo con el FCA3100.
+\begin{itemize}
+  \item Las diferencias de frecuencia se dan en ppm y las de pulsos en \%. La diferencia de pulsos incluye el efecto
+        de la diferencia de arranque entre los dos contadores.
+  \item \textbf{Veredicto}: \enquote{Cumple} si la diferencia media de frecuencia está dentro de la tolerancia
+        ($\pm 50$~ppm por defecto) en el patrón y en el IBP.
+  \item \textbf{Corrección sugerida}: el factor ppm que haría que la diferencia media fuera casi cero. La aplicación
+        \emph{no} lo aplica sola. Si quieres usarlo: pulsa \enquote{Abrir «Conexión contador FPGA»}, escríbelo en
+        \campo{Factor de corrección [ppm]}, pulsa \boton{Guardar configuración} y vuelve a medir.
+\end{itemize}
+
+\Captura{09-paso3-validacion}{Validación del contador FPGA frente al FCA3100.}
+
+% ======================================================================== 8
+\chapter{Exportar los resultados}\label{cap:exportar}
+Hay dos lugares para exportar:
+\begin{itemize}
+  \item \boton{Exportar} en el paso 1: guarda las \textbf{mediciones} de todos los puntos en Excel (.xlsx) o CSV.
+  \item \boton{Exportar a Excel} en el paso 3: guarda el \textbf{informe completo} con resultados y gráficas. Solo se
+        puede cuando todos los puntos se calcularon.
+\end{itemize}
+Al terminar aparece un mensaje con lo que se guardó y la carpeta.
+
+\Captura{15-exportar}{Mensaje de exportación terminada.}
+
+\section{Excel del informe (paso 3)}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{4.4cm}X@{}}
+\toprule
+Hoja & Contenido \\ \midrule
+Resumen & Datos comunes (patrón, KF, contadores, factor ppm y filtro de ruido del FPGA) y un renglón por punto (y por
+contador con \enquote{Ambos}): caudal, MF $\pm$ U, E $\pm$ U, KF corregido $\pm$ U, U~\%. \\
+Punto k & Mediciones del punto (con \enquote{Ambos}: \enquote{Punto k FCA} y \enquote{Punto k FPGA}). \\
+MF y error Pk & Cálculo por fila del punto. \\
+Incertidumbre Pk & Presupuesto de incertidumbre del punto. \\
+Comparación contadores & Solo con \enquote{Ambos}: diferencias de MF, error, pulsos y arranque. \\
+Gráficas & Tabla de datos y tres gráficas nativas de Excel (se pueden editar): \textbf{Error vs Q} [L/min],
+\textbf{MF vs Q} [L/min] y \textbf{Error vs Qn} [m³/h]. Una serie por contador, con barras de incertidumbre. \\
+Validación FPGA & Solo con \enquote{Ambos}, al final: diferencias en ppm, veredicto y corrección sugerida. \\
+\bottomrule
+\end{tabularx}
+
+\section{CSV de mediciones (paso 1)}
+El CSV es texto separado por punto y coma (\texttt{;}), con los decimales según la configuración regional de Windows (coma en español), y se abre con Excel o
+lo lee otro programa. Contiene:
+\begin{itemize}
+  \item una cabecera con los datos de la serie y una fila por medición, con la columna \enquote{Punto} y, al final de
+        cada línea, la columna \enquote{Contador} (\texttt{FCA3100} o \texttt{FPGA}). Con \enquote{Ambos}, en cada
+        punto van primero las filas del FCA3100 y después las del FPGA;
+  \item \textbf{la tabla empieza en la misma línea que en la versión 3.0}, así que los programas que ya leían el CSV
+        siguen funcionando;
+  \item \textbf{los datos del filtro de ruido y de las entradas del FPGA van al final del archivo}, después de una línea
+        en blanco. Si el borrador venía de la versión 3.0, se indica \enquote{no registrado} para las filas medidas
+        con esa versión.
+\end{itemize}
+
+% ======================================================================== 9
+\chapter{Borradores y continuidad}\label{cap:borradores}
+\begin{itemize}
+  \item La calibración en curso \textbf{se guarda sola} en un borrador cada vez que cambia algo (filas medidas,
+        temperaturas, presiones, condiciones ambientales). No hay botón de guardar.
+  \item Si cierras la aplicación, se corta la luz o se cierra la sesión, al volver a entrar el asistente recupera la
+        calibración donde quedó. Una fila que se estaba midiendo vuelve a quedar pendiente: mídela otra vez.
+  \item La aplicación hace además \textbf{copias de respaldo} del borrador al abrirse y al empezar cada punto nuevo
+        (\boton{Siguiente caudal}), en la carpeta \ruta{respaldos} de sus datos. Si el borrador se daña, se aparta una
+        copia y nunca se escribe encima sin copia.
+  \item Los borradores de versiones anteriores se convierten solos al abrirlos.
+  \item \boton{Restablecer todo} borra el borrador: úsalo solo cuando hayas exportado lo que necesitas.
+\end{itemize}
+
+% ======================================================================== 10
+\chapter{Solución de problemas}
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{\dimexpr\linewidth-8.2cm-4\tabcolsep\relax}@{}}
+\toprule \textbf{Síntoma} & \textbf{Causa probable} & \textbf{Qué hacer} \\ \midrule \endfirsthead
+\toprule \textbf{Síntoma} & \textbf{Causa probable} & \textbf{Qué hacer} \\ \midrule \endhead
+\bottomrule \endlastfoot
+El FCA3100 no aparece al pulsar \boton{Buscar} &
+Falta NI-VISA, el cable USB está suelto o el equipo está apagado. &
+Instala NI-VISA, revisa el cable y que el equipo esté encendido, espera unos segundos y pulsa \boton{Buscar} otra
+vez. No escribas la dirección a mano. \\ \addlinespace
+El contador FPGA no responde (\enquote{no respondió a la identificación (*IDN?)}) &
+El puerto elegido no es el del contador, o la placa está apagada. &
+Elige el puerto con la etiqueta FT232RL (\enquote{USB Serial Port}), comprueba que la placa esté encendida y pulsa
+\boton{Conectar} otra vez. La aplicación cierra el puerto sin enviarle nada más a un equipo que no responde. \\ \addlinespace
+\enquote{El selector del contador FPGA está en MANUAL} &
+El selector de la placa está en MANUAL; en ese modo solo se controla con sus botones. &
+Pon el selector en \textbf{AUTO} y vuelve a pulsar \boton{Iniciar} (o \boton{Probar filtro}). \\ \addlinespace
+\enquote{La placa no aplicó la configuración de los canales…} &
+La placa se reinició o perdió la fuente, el flanco o el filtro; la fila no se midió. &
+En \enquote{Conexión contador FPGA}, pulsa \boton{Restaurar configuración de la placa}, o desconecta y vuelve a
+conectar. Después pulsa \boton{Iniciar}. \\ \addlinespace
+Aviso de límite del filtro (\enquote{Se pueden perder pulsos: baja el filtro de ruido de ese canal}) &
+La frecuencia de la señal supera la mitad de la que deja pasar el filtro. &
+Elige un filtro más corto en ese canal, pulsa \boton{Guardar configuración} y comprueba con \boton{Probar filtro}. \\ \addlinespace
+\enquote{Sin señal en BNC2 5 V} en la prueba del filtro &
+No llega señal a esa entrada (cable suelto o caudalímetro sin flujo). &
+Conecta la señal o haz circular el líquido y repite la prueba. No es un fallo del filtro. \\ \addlinespace
+Alarmas en el estado del FPGA &
+Por ejemplo, pérdida de señal durante una medición o un comando no válido. &
+Revisa los cables, pulsa \boton{Borrar alarmas} y \boton{Leer estado}. Si se repiten, avisa al responsable. \\ \addlinespace
+\enquote{Certificado del patrón vencido} &
+La fecha de vigencia del certificado ya pasó. &
+El resultado sirve solo como referencia. Calibra el patrón y actualiza sus datos en \boton{Configuración de patrones}. \\ \addlinespace
+\boton{Iniciar} bloqueado tras cambiar el ppm &
+Se cambió el factor ppm a mitad de un punto. &
+Termina o restablece ese punto antes de seguir midiendo. \\ \addlinespace
+\boton{Siguiente} no avanza &
+Falta algún dato (temperatura, presión, densidad) o un punto sin filas. &
+Lee el mensaje: dice el punto, la fila y el dato que falta. \\ \addlinespace
+\enquote{Tu sesión se cerró tras 15 minutos sin actividad} &
+No se usó el teclado ni el ratón durante 15 minutos. &
+Vuelve a iniciar sesión. La calibración sigue en el borrador. \\ \addlinespace
+Cuenta bloqueada al iniciar sesión &
+Varias contraseñas incorrectas seguidas. &
+Espera unos minutos o recupera la contraseña. \\ \addlinespace
+No llega el código de recuperación por correo &
+El servidor de correo no está configurado o el correo es otro. &
+Usa un código de recuperación o pide al administrador que revise \boton{Correo (SMTP)}. \\ \addlinespace
+Aviso \enquote{SIMULACIÓN} &
+La aplicación está configurada en modo simulación. &
+No calibres. Pide al administrador que lo desactive. \\
+\end{longtable}
+}
+
+% ======================================================================== 11
+\chapter{Glosario}
+\begin{description}[style=nextline,leftmargin=0.6cm,font=\bfseries\color{docAzul}]
+  \item[IBP (instrumento bajo prueba)] El caudalímetro que se calibra.
+  \item[Patrón] Medidor de referencia con certificado de calibración vigente, contra el que se compara el IBP.
+  \item[Comparación dinámica] Calibración en la que el líquido pasa a la vez por el patrón y el IBP mientras se
+        cuentan sus pulsos.
+  \item[KF (factor K)] Pulsos que da un medidor por cada litro. El \emph{KF corregido} es el que debería tener el IBP
+        según la calibración.
+  \item[MF (factor del medidor)] Relación entre el volumen real (según el patrón) y el que indica el IBP. Un MF de 1
+        significa que el IBP mide exacto. $\mathrm{MF_p}(Q)$ es el MF del patrón en función del caudal.
+  \item[Error] Diferencia porcentual del IBP: $E = (1 - \mathrm{MF}) \cdot 100$.
+  \item[Incertidumbre (U)] Margen dentro del cual está el valor verdadero con un nivel de confianza dado
+        ($k = 2$, $\approx$ 95~\%).
+  \item[CMC] Capacidad de medición y calibración del laboratorio: la menor incertidumbre que puede declarar.
+  \item[ppm] Partes por millón. 16~ppm = 0,0016~\%. Se usa para la corrección del reloj del contador FPGA.
+  \item[Compuerta] Intervalo de tiempo (T) durante el cual el contador cuenta pulsos.
+  \item[Filtro de ruido] Ajuste del contador FPGA que ignora los picos de la señal más cortos que el tiempo elegido
+        (200~ns recomendado), para no contar ruido como pulsos.
+  \item[Diferencia de arranque] Diferencia de tiempo con la que empiezan a contar los dos contadores en una misma
+        fila con \enquote{Ambos}.
+  \item[Simulación] Modo de prueba en el que la aplicación genera los pulsos. No sirve para calibrar.
+  \item[Firma electrónica] Confirmación con tu contraseña que queda registrada en la auditoría.
+\end{description}
+
+\end{document}

@@ -517,6 +517,104 @@ public sealed class InstrumentLibraryViewModelTests : IDisposable
 
 
     [Fact]
+    public async Task Save_WhenTheListDropsItsSelectionOnReload_DoesNotAskToDiscardAndReselectsTheSavedInstrument()
+    {
+        // Arrange: la lista de la vista pone la selección en null al vaciarse; el usuario respondería «Seguir editando».
+        await _sut.LoadCommand.ExecuteAsync(null);
+        SimulateListBoxSelectionBinding();
+        _sut.SelectedInstrument = _sut.Instruments.Single(item => item.Code == "FL PR 02");
+        _sut.Editor!.Description = "Descripción nueva";
+        _dialogs.Confirm(default!, default!, default!, default!, default).ReturnsForAnyArgs(false);
+
+        // Act
+        await _sut.SaveCommand.ExecuteAsync(null);
+
+        // Assert
+        _dialogs.DidNotReceive().Confirm("Cambios sin guardar", Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>());
+        Assert.Equal("FL PR 02", _sut.SelectedInstrument?.Code);
+        Assert.Contains(_sut.SelectedInstrument, _sut.Instruments);
+        Assert.Equal("Descripción nueva", _sut.Editor?.Description);
+        Assert.False(_sut.HasUnsavedChanges);
+        Assert.Contains("firmado", _sut.StatusText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DeleteInstrument_WhenTheListDropsItsSelectionOnReload_DoesNotAskToDiscard()
+    {
+        // Arrange
+        await _sut.LoadCommand.ExecuteAsync(null);
+        SimulateListBoxSelectionBinding();
+        _sut.SelectedInstrument = _sut.Instruments.Single(item => item.Code == "FL PT 01");
+        _dialogs.Confirm(default!, default!, default!, default!, default).ReturnsForAnyArgs(false);
+        _dialogs.Confirm("Eliminar instrumento", Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>()).Returns(true);
+
+        // Act
+        await _sut.DeleteInstrumentCommand.ExecuteAsync(null);
+
+        // Assert
+        _dialogs.DidNotReceive().Confirm("Cambios sin guardar", Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>());
+        Assert.DoesNotContain(_sut.Instruments, item => item.Code == "FL PT 01");
+        Assert.Contains(_sut.SelectedInstrument, _sut.Instruments);
+        Assert.False(_sut.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public async Task RestoreBackup_AfterDiscardingChanges_AsksOnlyOnceAndReselectsTheInstrument()
+    {
+        // Arrange: la única pregunta legítima es la de antes de abrir el diálogo de copias.
+        await _sut.LoadCommand.ExecuteAsync(null);
+        SimulateListBoxSelectionBinding();
+        _sut.SelectedInstrument = _sut.Instruments.Single(item => item.Code == "FL PR 02");
+        _sut.Editor!.Description = "cambio";
+        _windows.ShowRestoreLibraryBackupDialog().Returns(true);
+
+        // Act
+        await _sut.RestoreBackupCommand.ExecuteAsync(null);
+
+        // Assert
+        _dialogs.Received(1).Confirm("Cambios sin guardar", Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>());
+        Assert.Equal("FL PR 02", _sut.SelectedInstrument?.Code);
+        Assert.Contains(_sut.SelectedInstrument, _sut.Instruments);
+        Assert.False(_sut.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public async Task SelectAnother_AfterASaveWithNewUnsavedChanges_StillAsksBeforeLeaving()
+    {
+        // Arrange: tras guardar (y recargar) el usuario vuelve a editar y elige otro instrumento.
+        await _sut.LoadCommand.ExecuteAsync(null);
+        SimulateListBoxSelectionBinding();
+        _sut.Editor!.Description = "primer cambio";
+        await _sut.SaveCommand.ExecuteAsync(null);
+        InstrumentEditorViewModel editor = _sut.Editor!;
+        editor.Description = "segundo cambio";
+        _dialogs.Confirm(default!, default!, default!, default!, default).ReturnsForAnyArgs(false);
+
+        // Act
+        _sut.SelectedInstrument = _sut.Instruments[3];
+
+        // Assert
+        _dialogs.Received(1).Confirm("Cambios sin guardar", Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), true);
+        Assert.Same(editor, _sut.Editor);
+        Assert.True(_sut.HasUnsavedChanges);
+    }
+
+    /// <summary>
+    /// Imita el <c>ListBox</c> enlazado con <c>SelectedItem="{Binding SelectedInstrument, Mode=TwoWay}"</c>: si el elemento
+    /// elegido sale de la colección (p. ej. al vaciarla en una recarga), la lista escribe <c>null</c> en la propiedad.
+    /// </summary>
+    private void SimulateListBoxSelectionBinding()
+    {
+        _sut.Instruments.CollectionChanged += (_, _) =>
+        {
+            if (_sut.SelectedInstrument is { } selected && !_sut.Instruments.Contains(selected))
+            {
+                _sut.SelectedInstrument = null;
+            }
+        };
+    }
+
+    [Fact]
     public void EditorNumber_AcceptsCommaPointSignAndExponent_RejectsThousands()
     {
         Assert.True(EditorNumber.TryParse("-4,85561906971104E-07", out double small));

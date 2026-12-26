@@ -155,7 +155,7 @@ public sealed class Qa4LogicFixesTests
         // Assert
         Assert.False(fpgaCanOpen);
         Assert.False(fcaCanOpen);
-        context.Windows.DidNotReceive().ShowFpgaConnectionDialog();
+        context.Windows.DidNotReceiveWithAnyArgs().ShowFpgaConnectionDialog(default);
         context.Windows.DidNotReceive().ShowFca3100ConnectionDialog();
         Assert.True(context.Page.Connection.IsMeasurementInProgress);
 
