@@ -24,7 +24,7 @@
     <Product>Electrónica Lab</Product>
     <Authors>Electrónica Lab</Authors>
     <Copyright>© 2026 Electrónica Lab. Todos los derechos reservados.</Copyright>
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionPrefix>3.1.0</VersionPrefix>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 </Project>
